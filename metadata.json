@@ -1,0 +1,8 @@
+{
+  "name": "SafeTrace",
+  "description": "AI-Powered Community Drug Prevention & Recovery Platform. Alert. Support. Prevent.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
