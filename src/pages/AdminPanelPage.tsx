@@ -1,5 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import {
+  ImageIcon,
   Check,
   CheckCircle2,
   Copy,
@@ -18,9 +20,11 @@ import { ReportStatus } from '../types/safetrace';
 
 type StatusTab = 'All' | ReportStatus;
 
-export function AdminPanelPage() {
+export function AdminPanelPage({ initialMode = 'login' }: { initialMode?: 'login' | 'signup' }) {
   const {
     currentUser,
+    isRestoringSession,
+    authStatus,
     adminReports,
     reviewHistory,
     login,
@@ -29,11 +33,16 @@ export function AdminPanelPage() {
     updateReportStatus,
     applyAiCategory,
   } = useSafeTrace();
+  const navigate = useNavigate();
 
-  const [mode, setMode] = useState<'login' | 'signup'>('login');
+  const [mode, setMode] = useState<'login' | 'signup'>(initialMode);
+  useEffect(() => setMode(initialMode), [initialMode]);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [adminCode, setAdminCode] = useState('');
+
+  const signupNeedsCode = Boolean(authStatus.adminInviteEnabled);
   const [authError, setAuthError] = useState('');
   const [isAuthenticating, setIsAuthenticating] = useState(false);
 
@@ -63,6 +72,10 @@ export function AdminPanelPage() {
         setAuthError('Passwords do not match.');
         return;
       }
+      if (signupNeedsCode && !adminCode.trim()) {
+        setAuthError('Enter the moderator invite code.');
+        return;
+      }
     } else if (!password) {
       setAuthError('Enter your password.');
       return;
@@ -75,6 +88,7 @@ export function AdminPanelPage() {
           email: email.trim(),
           password,
           role: 'admin',
+          adminCode: adminCode.trim() || undefined,
         });
       } else {
         await login({
@@ -85,6 +99,8 @@ export function AdminPanelPage() {
       }
       setPassword('');
       setConfirmPassword('');
+      setAdminCode('');
+      navigate('/admin', { replace: true });
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : 'Admin authentication failed.');
     } finally {
@@ -144,6 +160,15 @@ export function AdminPanelPage() {
     }
   };
 
+  if (isRestoringSession) {
+    return (
+      <div className="mx-auto max-w-md px-4 py-20 text-center text-sm text-[#5C584F]" role="status">
+        <h1 className="sr-only">Admin Portal</h1>
+        Checking your session...
+      </div>
+    );
+  }
+
   if (!isAdmin) {
     return (
       <div className="mx-auto max-w-md px-4 py-14 sm:px-6">
@@ -156,41 +181,45 @@ export function AdminPanelPage() {
             Admin Portal
           </h1>
           <p className="mt-1.5 text-sm text-[#5C584F]">
-            Moderator access.
+            Restricted access for community moderators. Sign in or create an admin account.
           </p>
 
-          <div className="mt-5 flex items-center gap-6 border-b border-[#E5DFD3]">
-            <button
-              type="button"
-              onClick={() => {
-                setMode('login');
-                setAuthError('');
-              }}
-              className={`relative pb-2.5 text-sm font-semibold ${
-                mode === 'login' ? 'text-[#1B1A17]' : 'text-[#5C584F]'
-              }`}
-            >
-              <span>Sign In</span>
-              {mode === 'login' && (
-                <span className="absolute inset-x-0 bottom-0 h-0.5 bg-[#1F4E46]" />
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode('signup');
-                setAuthError('');
-              }}
-              className={`relative pb-2.5 text-sm font-semibold ${
-                mode === 'signup' ? 'text-[#1B1A17]' : 'text-[#5C584F]'
-              }`}
-            >
-              <span>Sign Up</span>
-              {mode === 'signup' && (
-                <span className="absolute inset-x-0 bottom-0 h-0.5 bg-[#1F4E46]" />
-              )}
-            </button>
-          </div>
+          <nav className="mt-5 flex items-center gap-6 border-b border-[#E5DFD3]" aria-label="Sign in or sign up">
+            {(
+              [
+                { id: 'login', label: 'Sign In', to: '/login' },
+                { id: 'signup', label: 'Sign Up', to: '/signup' },
+              ] as const
+            ).map((tab) => (
+              <Link
+                key={tab.id}
+                to={tab.to}
+                replace
+                onClick={() => {
+                  setMode(tab.id);
+                  setAuthError('');
+                }}
+                aria-current={mode === tab.id ? 'page' : undefined}
+                className={`relative pb-2.5 text-sm font-semibold ${
+                  mode === tab.id ? 'text-[#1B1A17]' : 'text-[#5C584F]'
+                }`}
+              >
+                <span>{tab.label}</span>
+                {mode === tab.id && (
+                  <span className="absolute inset-x-0 bottom-0 h-0.5 bg-[#1F4E46]" />
+                )}
+              </Link>
+            ))}
+          </nav>
+
+          {mode === 'signup' && signupNeedsCode && (
+            <div className="mt-5 rounded-xl border border-[#DDD2BE] bg-[#F2ECE1] p-3.5 text-sm text-[#5C584F]">
+              <p>
+                <strong className="text-[#1B1A17]">Invite required:</strong> Enter the invite
+                code you received from an existing moderator.
+              </p>
+            </div>
+          )}
 
           <form onSubmit={handleAdminAuth} noValidate className="mt-5 space-y-4">
             <div>
@@ -243,7 +272,28 @@ export function AdminPanelPage() {
               </div>
             )}
 
-            {authError && <p className="text-xs font-medium text-[#B85D43]">{authError}</p>}
+            {mode === 'signup' && signupNeedsCode && (
+              <div>
+                <label htmlFor="admin-invite-code" className="block text-sm font-medium text-[#1B1A17]">
+                  Moderator Invite Code
+                </label>
+                <input
+                  id="admin-invite-code"
+                  type="password"
+                  autoComplete="off"
+                  value={adminCode}
+                  onChange={(e) => setAdminCode(e.target.value)}
+                  placeholder="Provided by an existing moderator"
+                  className="mt-1.5 w-full rounded-xl border border-[#D6CEBD] bg-[#FBF9F5] px-4 py-2.5 text-sm text-[#1B1A17] focus:border-[#1F4E46] focus:outline-none"
+                />
+              </div>
+            )}
+
+            {authError && (
+              <p role="alert" className="text-xs font-medium text-[#B85D43]">
+                {authError}
+              </p>
+            )}
 
             <button
               type="submit"
@@ -279,7 +329,10 @@ export function AdminPanelPage() {
 
         <button
           type="button"
-          onClick={logout}
+          onClick={async () => {
+            await logout();
+            navigate('/login', { replace: true });
+          }}
           className="inline-flex items-center gap-2 self-start rounded-full border border-[#D6CEBD] bg-[#F2ECE1] px-5 py-2.5 text-xs font-semibold text-[#1B1A17] hover:border-[#1F4E46] transition-colors whitespace-nowrap"
         >
           <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
@@ -467,6 +520,39 @@ export function AdminPanelPage() {
                   {activeReport.redactedDescription}
                 </p>
               </div>
+
+              {activeReport.evidence && activeReport.evidence.length > 0 && (
+                <div>
+                  <h3 className="flex items-center gap-1.5 text-xs font-semibold text-[#5C584F]">
+                    <ImageIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Evidence Photos ({activeReport.evidence.length})</span>
+                  </h3>
+                  <div className="mt-2 flex flex-wrap gap-3">
+                    {activeReport.evidence.map((ev, idx) => (
+                      <a
+                        key={ev.id}
+                        href={`/api/admin/evidence/${ev.id}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="block overflow-hidden rounded-lg border border-[#E2DACB] hover:border-[#1F4E46]"
+                      >
+                        <img
+                          src={`/api/admin/evidence/${ev.id}`}
+                          alt={`Evidence photo ${idx + 1} for report ${activeReport.id}`}
+                          loading="lazy"
+                          width={112}
+                          height={112}
+                          className="h-28 w-28 object-cover"
+                        />
+                      </a>
+                    ))}
+                  </div>
+                  <p className="mt-1.5 text-xs text-[#5C584F]">
+                    Location and camera metadata were removed. Check for faces or plates before
+                    approving.
+                  </p>
+                </div>
+              )}
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="rounded-xl border border-[#E2DACB] bg-[#F2ECE1]/60 p-4">

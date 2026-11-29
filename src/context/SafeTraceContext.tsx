@@ -17,6 +17,7 @@ export interface AuthUser {
 export interface AuthSystemStatus {
   hasAdmin: boolean;
   storageProvider: 'supabase' | 'encrypted-memory';
+  adminInviteEnabled?: boolean;
 }
 
 interface NewReportInput {
@@ -24,6 +25,8 @@ interface NewReportInput {
   districtId: DistrictId;
   observedDate: string;
   description: string;
+  /** Base64 JPEG data (already re-encoded in the browser to drop EXIF/GPS) */
+  evidence?: Array<{ dataBase64: string }>;
 }
 
 interface NewSupportInquiryInput {
@@ -56,19 +59,22 @@ interface DistrictAggregate {
 
 interface SafeTraceContextValue {
   currentUser: AuthUser | null;
+  /** True until the saved session cookie has been checked on page load */
+  isRestoringSession: boolean;
   authStatus: AuthSystemStatus;
   refreshAuthStatus: () => Promise<void>;
   signUp: (input: {
     email: string;
     password: string;
     role: 'citizen' | 'admin';
-  }) => Promise<void>;
+    adminCode?: string;
+  }) => Promise<AuthUser>;
   login: (input: {
     email: string;
     password: string;
     expectedRole?: 'citizen' | 'admin';
-  }) => Promise<void>;
-  logout: () => void;
+  }) => Promise<AuthUser>;
+  logout: () => Promise<void>;
 
   reports: CommunityReport[];
   adminReports: CommunityReport[];
@@ -116,9 +122,10 @@ async function parseJsonResponse<T>(res: Response): Promise<T> {
 }
 
 export function SafeTraceProvider({ children }: { children: React.ReactNode }) {
-  // Admin Bearer token kept strictly in React memory (never localStorage/sessionStorage)
-  const [authToken, setAuthToken] = useState<string | null>(null);
+  // The session token lives in an httpOnly cookie set by the server, so page scripts
+  // never see it. The browser sends it automatically on same-origin requests.
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
+  const [isRestoringSession, setIsRestoringSession] = useState(true);
   const [authStatus, setAuthStatus] = useState<AuthSystemStatus>({
     hasAdmin: false,
     storageProvider: 'encrypted-memory',
@@ -193,11 +200,9 @@ export function SafeTraceProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const fetchAdminQueue = useCallback(async (token: string) => {
+  const fetchAdminQueue = useCallback(async () => {
     try {
-      const res = await fetch('/api/admin/reports', {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await fetch('/api/admin/reports', { credentials: 'same-origin' });
       if (res.ok) {
         const data = await parseJsonResponse<{
           reports?: CommunityReport[];
@@ -211,59 +216,87 @@ export function SafeTraceProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  // Restore the session from the httpOnly cookie on page load
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch('/api/auth/me', { credentials: 'same-origin' });
+        if (res.ok) {
+          const data = await parseJsonResponse<{ user: AuthUser }>(res);
+          if (!cancelled) setCurrentUser(data.user);
+        }
+      } catch {
+        // not signed in
+      } finally {
+        if (!cancelled) setIsRestoringSession(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   useEffect(() => {
     refreshAuthStatus();
     fetchAnalytics();
   }, [refreshAuthStatus, fetchAnalytics]);
 
   useEffect(() => {
-    if (authToken && currentUser?.role === 'admin') {
-      fetchAdminQueue(authToken);
+    if (currentUser?.role === 'admin') {
+      fetchAdminQueue();
     } else {
       setAdminReports([]);
       setReviewHistory([]);
     }
-  }, [authToken, currentUser, fetchAdminQueue]);
+  }, [currentUser, fetchAdminQueue]);
 
   const signUp = async (input: {
     email: string;
     password: string;
     role: 'citizen' | 'admin';
-  }) => {
+    adminCode?: string;
+  }): Promise<AuthUser> => {
     const res = await fetch('/api/auth/signup', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input),
     });
-    const data = await parseJsonResponse<{ error?: string; token: string; user: AuthUser }>(res);
+    const data = await parseJsonResponse<{ error?: string; user: AuthUser }>(res);
     if (!res.ok) {
       throw new Error(data.error || 'Signup failed.');
     }
-    setAuthToken(data.token);
     setCurrentUser(data.user);
     await refreshAuthStatus();
+    return data.user;
   };
 
   const login = async (input: {
     email: string;
     password: string;
     expectedRole?: 'citizen' | 'admin';
-  }) => {
+  }): Promise<AuthUser> => {
     const res = await fetch('/api/auth/login', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input),
     });
-    const data = await parseJsonResponse<{ error?: string; token: string; user: AuthUser }>(res);
+    const data = await parseJsonResponse<{ error?: string; user: AuthUser }>(res);
     if (!res.ok) {
       throw new Error(data.error || 'Login failed.');
     }
-    setAuthToken(data.token);
     setCurrentUser(data.user);
+    return data.user;
   };
 
-  const logout = () => {
-    setAuthToken(null);
+  const logout = async () => {
+    try {
+      await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' });
+    } catch {
+      // clear local state regardless
+    }
     setCurrentUser(null);
     setAdminReports([]);
     setReviewHistory([]);
@@ -272,9 +305,7 @@ export function SafeTraceProvider({ children }: { children: React.ReactNode }) {
   const submitReport = async (input: NewReportInput): Promise<CommunityReport> => {
     const res = await fetch('/api/reports', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input),
     });
     const data = await parseJsonResponse<{ error?: string; report: CommunityReport }>(res);
@@ -282,8 +313,8 @@ export function SafeTraceProvider({ children }: { children: React.ReactNode }) {
       throw new Error(data.error || 'Failed to submit report.');
     }
     await fetchAnalytics();
-    if (authToken && currentUser?.role === 'admin') {
-      await fetchAdminQueue(authToken);
+    if (currentUser?.role === 'admin') {
+      await fetchAdminQueue();
     }
     return data.report;
   };
@@ -293,9 +324,7 @@ export function SafeTraceProvider({ children }: { children: React.ReactNode }) {
   ): Promise<{ id: string }> => {
     const res = await fetch('/api/support-inquiries', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input),
     });
     const data = await parseJsonResponse<{ error?: string; inquiry: { id: string } }>(res);
@@ -305,30 +334,22 @@ export function SafeTraceProvider({ children }: { children: React.ReactNode }) {
     return data.inquiry;
   };
 
-  const updateReportStatus = async (
-    reportId: string,
-    status: ReportStatus,
-    note?: string,
-    overrideCategory?: ReportCategory
-  ) => {
-    if (!authToken) throw new Error('Admin authentication required.');
+  const patchReport = async (reportId: string, body: Record<string, unknown>) => {
     const res = await fetch(`/api/admin/reports/${encodeURIComponent(reportId)}`, {
       method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${authToken}`,
-      },
-      body: JSON.stringify({
-        status,
-        note,
-        category: overrideCategory,
-      }),
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
     });
     const data = await parseJsonResponse<{
       error?: string;
       reports?: CommunityReport[];
       reviewHistory?: ReviewHistoryEntry[];
     }>(res);
+    if (res.status === 401) {
+      setCurrentUser(null);
+      throw new Error('Your session expired. Please sign in again.');
+    }
     if (!res.ok) {
       throw new Error(data.error || 'Failed to update report.');
     }
@@ -337,38 +358,30 @@ export function SafeTraceProvider({ children }: { children: React.ReactNode }) {
     await fetchAnalytics();
   };
 
+  const updateReportStatus = async (
+    reportId: string,
+    status: ReportStatus,
+    note?: string,
+    overrideCategory?: ReportCategory
+  ) => {
+    if (currentUser?.role !== 'admin') throw new Error('Admin authentication required.');
+    await patchReport(reportId, { status, note, category: overrideCategory });
+  };
+
   const applyAiCategory = async (reportId: string) => {
     const target = adminReports.find((r) => r.id === reportId);
-    if (!target || !authToken) return;
-
-    const res = await fetch(`/api/admin/reports/${encodeURIComponent(reportId)}`, {
-      method: 'PATCH',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${authToken}`,
-      },
-      body: JSON.stringify({
-        category: target.aiSuggestedCategory,
-        note: `Applied AI suggestion: ${target.aiSuggestedCategory}.`,
-      }),
+    if (!target || currentUser?.role !== 'admin') return;
+    await patchReport(reportId, {
+      category: target.aiSuggestedCategory,
+      note: `Applied AI suggestion: ${target.aiSuggestedCategory}.`,
     });
-    const data = await parseJsonResponse<{
-      error?: string;
-      reports?: CommunityReport[];
-      reviewHistory?: ReviewHistoryEntry[];
-    }>(res);
-    if (!res.ok) {
-      throw new Error(data.error || 'Failed to apply AI suggestion.');
-    }
-    setAdminReports(data.reports ?? []);
-    setReviewHistory(data.reviewHistory ?? []);
-    await fetchAnalytics();
   };
 
   return (
     <SafeTraceContext.Provider
       value={{
         currentUser,
+        isRestoringSession,
         authStatus,
         refreshAuthStatus,
         signUp,

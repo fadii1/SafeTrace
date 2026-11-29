@@ -65,9 +65,9 @@ export function Navbar() {
         {/* Zone 3: 1 primary action + mobile menu button */}
         <div className="flex items-center gap-3 shrink-0">
           <Link
-            to="/admin"
+            to={isAdmin ? '/admin' : '/login'}
             className={`hidden sm:inline-flex items-center justify-center rounded-full border px-5 py-2 text-sm font-semibold whitespace-nowrap shrink-0 transition-all duration-150 ${
-              location.pathname === '/admin'
+              ['/admin', '/login', '/signup'].includes(location.pathname)
                 ? 'border-[#1F4E46] bg-[#1F4E46] text-[#FFFFFF]'
                 : 'border-[#D9D0BF] bg-[#F2ECE1] text-[#1B1A17] hover:border-[#1F4E46] hover:bg-[#E8DFD0]'
             }`}
@@ -113,7 +113,7 @@ export function Navbar() {
             ))}
             <div className="mt-2 pt-2 border-t border-[#E2DACB]">
               <Link
-                to="/admin"
+                to={isAdmin ? '/admin' : '/login'}
                 onClick={() => setMobileOpen(false)}
                 className="flex w-full items-center justify-center rounded-full border border-[#1F4E46] bg-[#1F4E46] px-5 py-2.5 text-sm font-semibold text-[#FFFFFF] hover:bg-[#163A34] transition-colors"
               >

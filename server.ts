@@ -10,16 +10,20 @@ import {
 import {
   type AuthTokenPayload,
   hashPassword,
+  safeCompareSecret,
   signAuthToken,
   verifyAuthToken,
   verifyPassword,
 } from './src/server/crypto.ts';
+import { EvidenceValidationError, parseEvidencePayload } from './src/server/evidence.ts';
 import {
   createUserAccount,
   findUserByEmail,
   getAuthSystemStatus,
+  getEvidenceFile,
   getNextReportSequenceNumber,
   insertAnonymousReport,
+  insertReportEvidence,
   insertEncryptedSupportInquiry,
   listReportsForAdmin,
   listReviewHistory,
@@ -38,19 +42,110 @@ import {
   screenAndRedactText,
   suggestReportCategory,
 } from './src/utils/privacyScreening.ts';
+import {
+  NOT_FOUND_META,
+  ROUTE_REDIRECTS,
+  ROUTES,
+  findRouteMeta,
+  normalizePath,
+} from './src/seo/routes.ts';
+import { resolveSiteUrl } from './src/seo/siteUrl.ts';
 
 interface AuthenticatedRequest extends Request {
   user?: AuthTokenPayload;
 }
 
+// ---------------------------------------------------------------------------
+// Session cookie helpers (httpOnly so the token is never readable by page JS)
+// ---------------------------------------------------------------------------
+const SESSION_COOKIE = 'st_session';
+const SESSION_MAX_AGE_MS = 12 * 60 * 60 * 1000; // matches token expiry in crypto.ts
+
+function readCookie(req: Request, name: string): string | undefined {
+  const header = req.headers.cookie;
+  if (!header) return undefined;
+  for (const part of header.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx === -1) continue;
+    if (part.slice(0, idx).trim() === name) {
+      try {
+        return decodeURIComponent(part.slice(idx + 1).trim());
+      } catch {
+        return undefined;
+      }
+    }
+  }
+  return undefined;
+}
+
+function isSecureRequest(req: Request): boolean {
+  return req.secure || req.headers['x-forwarded-proto'] === 'https';
+}
+
+function setSessionCookie(req: Request, res: Response, token: string) {
+  res.cookie(SESSION_COOKIE, token, {
+    httpOnly: true,
+    sameSite: 'strict',
+    secure: isSecureRequest(req),
+    maxAge: SESSION_MAX_AGE_MS,
+    path: '/',
+  });
+}
+
+function clearSessionCookie(req: Request, res: Response) {
+  res.clearCookie(SESSION_COOKIE, {
+    httpOnly: true,
+    sameSite: 'strict',
+    secure: isSecureRequest(req),
+    path: '/',
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Minimal in-memory rate limiter for credential endpoints
+// ---------------------------------------------------------------------------
+function createRateLimiter(maxAttempts: number, windowMs: number) {
+  const hits = new Map<string, { count: number; resetAt: number }>();
+  return (req: Request, res: Response, next: NextFunction) => {
+    const key = req.ip ?? 'unknown';
+    const now = Date.now();
+    const entry = hits.get(key);
+    if (!entry || entry.resetAt <= now) {
+      hits.set(key, { count: 1, resetAt: now + windowMs });
+      if (hits.size > 10_000) {
+        for (const [k, v] of hits) if (v.resetAt <= now) hits.delete(k);
+      }
+      next();
+      return;
+    }
+    entry.count += 1;
+    if (entry.count > maxAttempts) {
+      res.setHeader('Retry-After', String(Math.ceil((entry.resetAt - now) / 1000)));
+      res.status(429).json({ error: 'Too many attempts. Please wait a few minutes and try again.' });
+      return;
+    }
+    next();
+  };
+}
+
+const authRateLimit = createRateLimiter(10, 15 * 60 * 1000);
+
+function publicUser(user: { id: string; email: string; role: 'citizen' | 'admin' }) {
+  return { id: user.id, email: user.email, role: user.role };
+}
+
 function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+  const token =
+    authHeader && authHeader.startsWith('Bearer ')
+      ? authHeader.slice('Bearer '.length).trim()
+      : readCookie(req, SESSION_COOKIE);
+
+  if (!token) {
     res.status(401).json({ error: 'Authentication required.' });
     return;
   }
 
-  const token = authHeader.slice('Bearer '.length).trim();
   const decoded = verifyAuthToken(token);
   if (!decoded) {
     res.status(401).json({ error: 'Invalid or expired session token.' });
@@ -77,8 +172,29 @@ async function startServer() {
   const app = express();
   const PORT = Number(process.env.PORT) || 3000;
 
+  const isProduction =
+    process.env.NODE_ENV === 'production' || process.argv.includes('--production');
+  const siteUrl = resolveSiteUrl(process.env);
+  const canonicalHost = siteUrl ? new URL(siteUrl).host : '';
+  const adminInviteCode = process.env.ADMIN_SIGNUP_CODE?.trim() || '';
+
+  if (isProduction && !siteUrl) {
+    console.warn(
+      '[SafeTrace] SITE_URL is not set. Every response is sent with "X-Robots-Tag: noindex" until you set SITE_URL to your public domain.'
+    );
+  }
+
   app.disable('x-powered-by');
-  app.use(express.json({ limit: '256kb' }));
+  if (process.env.TRUST_PROXY === 'true') app.set('trust proxy', 1);
+
+  // Report submissions may carry up to 3 photos; every other endpoint keeps a small body limit.
+  const smallJson = express.json({ limit: '256kb' });
+  const reportJson = express.json({ limit: '8mb' });
+  app.use((req, res, next) =>
+    req.method === 'POST' && req.path === '/api/reports'
+      ? reportJson(req, res, next)
+      : smallJson(req, res, next)
+  );
 
   // Basic security headers (allow framing inside AI Studio preview)
   app.use((_req, res, next) => {
@@ -87,31 +203,129 @@ async function startServer() {
     next();
   });
 
+  // SEO host rules: one canonical host, www/non-www redirect, and no indexing of
+  // preview/staging hosts or legacy URLs.
+  app.use((req, res, next) => {
+    const host = req.headers.host ?? '';
+    const isGet = req.method === 'GET' || req.method === 'HEAD';
+
+    if (canonicalHost && host && host !== canonicalHost) {
+      const bare = (h: string) => h.replace(/^www\./i, '').toLowerCase();
+      if (isGet && bare(host) === bare(canonicalHost)) {
+        res.redirect(301, `${siteUrl}${req.originalUrl}`);
+        return;
+      }
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    } else if (!canonicalHost) {
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    }
+
+    if (isGet && !req.path.startsWith('/api')) {
+      const query = req.originalUrl.slice(req.path.length);
+      const alias = ROUTE_REDIRECTS[req.path] ?? ROUTE_REDIRECTS[normalizePath(req.path)];
+      if (alias) {
+        res.redirect(301, `${alias}${query}`);
+        return;
+      }
+      // Trailing slash duplicates (/about/ -> /about)
+      if (req.path.length > 1 && req.path.endsWith('/') && findRouteMeta(req.path)) {
+        res.redirect(301, `${normalizePath(req.path)}${query}`);
+        return;
+      }
+    }
+    next();
+  });
+
+  app.get('/robots.txt', (req, res) => {
+    res.type('text/plain');
+    const host = req.headers.host ?? '';
+    if (!canonicalHost || host !== canonicalHost) {
+      res.send('User-agent: *\nDisallow: /\n');
+      return;
+    }
+    // Search engines and AI assistants (GPTBot, ClaudeBot, PerplexityBot, Google-Extended, ...)
+    // are all allowed on public pages. Private areas are excluded for everyone.
+    res.send(
+      [
+        'User-agent: *',
+        'Allow: /',
+        'Disallow: /api/',
+        'Disallow: /admin',
+        'Disallow: /login',
+        'Disallow: /signup',
+        '',
+        `Sitemap: ${siteUrl}/sitemap.xml`,
+        '',
+      ].join('\n')
+    );
+  });
+
+  app.get('/sitemap.xml', (_req, res) => {
+    const base = siteUrl || `http://localhost:${PORT}`;
+    const lastmod = new Date().toISOString().slice(0, 10);
+    const urls = ROUTES.filter((r) => r.indexable)
+      .map(
+        (r) =>
+          `  <url>\n    <loc>${base}${r.path}</loc>\n    <lastmod>${lastmod}</lastmod>\n` +
+          (r.changefreq ? `    <changefreq>${r.changefreq}</changefreq>\n` : '') +
+          (r.priority !== undefined ? `    <priority>${r.priority.toFixed(1)}</priority>\n` : '') +
+          '  </url>'
+      )
+      .join('\n');
+    res
+      .type('application/xml')
+      .send(
+        `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`
+      );
+  });
+
+  // Plain-text site summary for AI assistants (https://llmstxt.org)
+  app.get('/llms.txt', (_req, res) => {
+    const base = siteUrl || `http://localhost:${PORT}`;
+    const pages = ROUTES.filter((r) => r.indexable)
+      .map((r) => `- [${r.title}](${base}${r.path}): ${r.description}`)
+      .join('\n');
+    res
+      .type('text/plain')
+      .send(
+        `# SafeTrace\n\n> Privacy-first community platform for anonymous drug-activity reporting, aggregated neighborhood trends, and addiction recovery support. Reports are unverified observations, never proof of wrongdoing.\n\n## Pages\n\n${pages}\n`
+      );
+  });
+
   // Auth status endpoint (never leaks secrets)
   app.get('/api/auth/status', async (_req, res) => {
     try {
       const status = await getAuthSystemStatus();
-      res.json(status);
+      res.json({ ...status, adminInviteEnabled: Boolean(adminInviteCode) });
     } catch (err) {
       console.error('[SafeTrace] /api/auth/status error:', err);
       res.status(500).json({ error: 'Unable to check authentication status.' });
     }
   });
 
-  // Admin Signup
-  app.post('/api/auth/signup', async (req, res) => {
+  // Signup for citizen and moderator (admin) accounts.
+  app.post('/api/auth/signup', authRateLimit, async (req, res) => {
     try {
       const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
       const password = typeof req.body?.password === 'string' ? req.body.password : '';
-      const role = 'admin' as const;
+      const role: 'citizen' | 'admin' = req.body?.role === 'admin' ? 'admin' : 'citizen';
+      const adminCode = typeof req.body?.adminCode === 'string' ? req.body.adminCode.trim() : '';
 
-      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
         res.status(400).json({ error: 'Please provide a valid email address.' });
         return;
       }
-      if (password.length < 8) {
-        res.status(400).json({ error: 'Password must be at least 8 characters.' });
+      if (password.length < 8 || password.length > 128) {
+        res.status(400).json({ error: 'Password must be between 8 and 128 characters.' });
         return;
+      }
+
+      // Moderator signup is open. Setting ADMIN_SIGNUP_CODE makes an invite code mandatory.
+      if (role === 'admin' && adminInviteCode) {
+        if (!adminCode || !safeCompareSecret(adminCode, adminInviteCode)) {
+          res.status(403).json({ error: 'The moderator invite code is incorrect.' });
+          return;
+        }
       }
 
       const existing = await findUserByEmail(email);
@@ -123,18 +337,21 @@ async function startServer() {
       const passwordHash = hashPassword(password);
       const user = await createUserAccount({ email, passwordHash, role });
       const token = signAuthToken({ userId: user.id, email: user.email, role: user.role });
+      setSessionCookie(req, res, token);
 
-      res.status(201).json({
-        token,
-        user: { id: user.id, email: user.email, role: user.role },
-      });
+      res.status(201).json({ user: publicUser(user) });
     } catch {
       res.status(500).json({ error: 'Could not create account.' });
     }
   });
 
+  app.post('/api/auth/logout', (req, res) => {
+    clearSessionCookie(req, res);
+    res.json({ ok: true });
+  });
+
   // Login (Citizen or Admin)
-  app.post('/api/auth/login', async (req, res) => {
+  app.post('/api/auth/login', authRateLimit, async (req, res) => {
     try {
       const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
       const password = typeof req.body?.password === 'string' ? req.body.password : '';
@@ -165,10 +382,8 @@ async function startServer() {
       }
 
       const token = signAuthToken({ userId: user.id, email: user.email, role: user.role });
-      res.json({
-        token,
-        user: { id: user.id, email: user.email, role: user.role },
-      });
+      setSessionCookie(req, res, token);
+      res.json({ user: publicUser(user) });
     } catch {
       res.status(500).json({ error: 'Login failed.' });
     }
@@ -319,6 +534,17 @@ async function startServer() {
         return;
       }
 
+      let evidencePhotos: Buffer[];
+      try {
+        evidencePhotos = parseEvidencePayload(req.body?.evidence);
+      } catch (err) {
+        if (err instanceof EvidenceValidationError) {
+          res.status(400).json({ error: err.message });
+          return;
+        }
+        throw err;
+      }
+
       const district = DEMO_DISTRICTS.find((d) => d.id === districtId)!;
       const screening = screenAndRedactText(description);
       const aiSuggestion = suggestReportCategory(screening.redactedText, category);
@@ -360,9 +586,10 @@ async function startServer() {
       };
 
       await insertAnonymousReport(newReport);
+      const evidence = await insertReportEvidence(id, evidencePhotos);
 
       res.status(201).json({
-        report: newReport,
+        report: { ...newReport, evidence },
         anonymousSubmission: true,
         encryptedAtRest: true,
       });
@@ -424,6 +651,29 @@ async function startServer() {
       res.json({ reports, reviewHistory });
     } catch {
       res.status(500).json({ error: 'Failed to load moderation queue.' });
+    }
+  });
+
+  // Decrypted evidence photo, moderators only. Never cached by shared caches.
+  app.get('/api/admin/evidence/:id', requireAuth, requireAdmin, async (req, res) => {
+    try {
+      const evidenceId = req.params.id;
+      if (!/^EV-[0-9a-f-]{36}$/i.test(evidenceId)) {
+        res.status(404).json({ error: 'Evidence not found.' });
+        return;
+      }
+      const file = await getEvidenceFile(evidenceId);
+      if (!file) {
+        res.status(404).json({ error: 'Evidence not found.' });
+        return;
+      }
+      res.setHeader('Content-Type', file.mimeType);
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.setHeader('Content-Disposition', 'inline');
+      res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'");
+      res.send(file.data);
+    } catch {
+      res.status(500).json({ error: 'Failed to load evidence.' });
     }
   });
 
@@ -504,7 +754,6 @@ async function startServer() {
   });
 
   // Vite dev middleware or production static serving
-  const isProduction = process.env.NODE_ENV === 'production';
   if (!isProduction) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -514,15 +763,53 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
-    app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
-      const indexFile = path.join(distDir, 'index.html');
-      if (fs.existsSync(indexFile)) {
-        res.sendFile(indexFile);
+    // Every route is prerendered to dist/<route>.html by scripts/prerender.mjs,
+    // so crawlers receive full HTML instead of an empty <div id="root">.
+    app.use(
+      express.static(distDir, {
+        index: 'index.html',
+        extensions: ['html'],
+        redirect: false,
+        setHeaders: (res, filePath) => {
+          if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+          } else if (filePath.endsWith('.html')) {
+            res.setHeader('Cache-Control', 'no-cache');
+          }
+        },
+      })
+    );
+    // Unknown URLs get a real 404 status (not a soft 404 that redirects to the home page).
+    app.use((req, res) => {
+      const notFoundFile = path.join(distDir, `${NOT_FOUND_META.path.slice(1)}.html`);
+      if ((req.method === 'GET' || req.method === 'HEAD') && fs.existsSync(notFoundFile)) {
+        res.status(404).setHeader('Cache-Control', 'no-cache');
+        res.sendFile(notFoundFile);
+      } else if (!fs.existsSync(path.join(distDir, 'index.html'))) {
+        res.status(500).send('Build not found. Run "npm run build" first.');
       } else {
-        res.status(404).send('Build not found');
+        res.status(404).send('Not found');
       }
     });
+  }
+
+  // Optional demo moderator so hackathon judges can sign in immediately.
+  // Set DEMO_ADMIN_EMAIL and DEMO_ADMIN_PASSWORD in the environment to enable it.
+  const demoEmail = process.env.DEMO_ADMIN_EMAIL?.trim().toLowerCase();
+  const demoPassword = process.env.DEMO_ADMIN_PASSWORD ?? '';
+  if (demoEmail && demoPassword.length >= 8) {
+    try {
+      if (!(await findUserByEmail(demoEmail))) {
+        await createUserAccount({
+          email: demoEmail,
+          passwordHash: hashPassword(demoPassword),
+          role: 'admin',
+        });
+        console.log(`[SafeTrace] Demo moderator account ready: ${demoEmail}`);
+      }
+    } catch (err) {
+      console.error('[SafeTrace] Could not create demo moderator account:', err);
+    }
   }
 
   app.listen(PORT, '0.0.0.0', () => {
