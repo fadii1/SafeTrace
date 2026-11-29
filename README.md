@@ -1,302 +1,227 @@
 # SafeTrace
-### AI-Powered Community Drug Prevention & Recovery Platform
+### Anonymous Community Drug Prevention & Recovery Platform
 
 **Alert. Support. Prevent.**
 
-SafeTrace is a privacy-first community safety platform designed to support drug prevention, responsible reporting, community awareness, and addiction recovery.
-
-The platform enables citizens to submit anonymous reports about suspected drug-related activities while protecting personal identities. It uses automated privacy screening, report categorization, duplicate detection, community-level analytics, and human moderation to support safer communities.
-
-> **Our mission:** Protect communities without exposing individuals. Promote awareness, encourage responsible reporting, and connect people with recovery support.
-
----
-
-## Project Overview
-
-Drug-related activities and substance addiction can affect individuals, families, and entire communities. However, people may hesitate to report concerns because of privacy risks, fear of retaliation, and the possibility of false accusations.
-
-SafeTrace addresses these challenges through a privacy-focused digital platform that combines community reporting, automated analysis, and recovery resources.
-
-## Key Features
-
-### 1. Anonymous Community Reporting
-- Submit reports without creating a citizen account.
-- Select a general neighborhood or district.
-- Describe an observed activity.
-- Select the approximate observation date.
-- Receive a unique report reference number.
-- No citizen identity or email is attached to community reports.
-
-### 2. Automated Privacy Screening
-- Detect potentially identifying information.
-- Redact phone numbers and email addresses.
-- Detect social media handles.
-- Screen for personal names and street addresses.
-- Flag potentially sensitive information for review.
-
-### 3. AI-Assisted Report Categorization
-- Suggest relevant report categories.
-- Provide a confidence label.
-- Explain the reasoning behind category suggestions.
-- Keep all reports subject to human review.
-
-**Note:** The current report categorization implementation uses keyword-based rules. Gemini API integration is a planned enhancement, not a confirmed working feature.
-
-### 4. Duplicate Report Detection
-- Compare reports from the same general district.
-- Identify potentially similar submissions.
-- Consider category, observation date, and description similarity.
-- Flag possible duplicates for moderator review.
-
-### 5. Community Analytics Dashboard
-- Total submitted reports.
-- Pending reports.
-- Categorized reports.
-- Duplicate report indicators.
-- Monthly reporting trends.
-- Aggregated district-level activity.
-
-### 6. Recovery & Support
-- Addiction awareness.
-- Recovery guidance.
-- Counselling information.
-- Family support resources.
-- Support inquiry submission.
-
-### 7. Admin Moderation Panel
-- Admin registration and login.
-- Protected moderation routes.
-- Review pending reports.
-- Approve or reject reports.
-- Mark duplicate submissions.
-- Update report categories.
-- Maintain review history.
+| | |
+|---|---|
+| **Hackathon** | GDG on Campus COMSATS Lahore · Problem to Product 2026 |
+| **Theme** | 01 · Smart Society & Civic Innovation (with 02 · Health & Human Wellbeing) |
+| **Live demo** | _Add your Render URL here after deploying (see [Deployment](#deployment))_ |
+| **Repository** | https://github.com/fadii1/SafeTrace |
 
 ---
 
-## Technology Stack
+## Test Login (for judges)
+
+| Role | Email | Password |
+|---|---|---|
+| Moderator (admin) | `judge@safetrace.demo` | `SafeTrace2026!` |
+
+- Reporting needs **no login**. Open **Report Activity** and submit.
+- To review reports, click **Admin Login** in the top bar (or go to `/login`) and sign in with the account above.
+- You can also create your own moderator account at `/signup`.
+
+This is a public demo account. It only exists on the demo deployment and has no access to real data.
+
+---
+
+## The Problem
+
+People in Lahore neighborhoods, campuses and markets often notice signs of drug activity: discarded syringes in parks, open consumption near schools, or a friend who needs help. Most of them never report it, for three reasons:
+
+1. **Fear of being identified.** Calling a helpline or posting in a WhatsApp group exposes the reporter's phone number, name or location.
+2. **Risk of harming innocent people.** Social-media posts name and shame individuals based on suspicion.
+3. **No clear next step.** People who want help for themselves or a family member don't know where to go.
+
+**Who faces it:** residents, students, parents and families of people struggling with addiction, and community organizations that need trend data, not gossip.
+
+**Current workarounds:** phone helplines (not anonymous), social-media posts (unsafe, unverified, no follow-up), or staying silent.
+
+## The Solution
+
+SafeTrace gives citizens a safe way to report what they observed and get help, while protecting everyone's identity.
+
+**Core user flow (works end to end):**
+
+1. A citizen opens **Report Activity**, picks a category, a general area and a date, and describes what they saw. Optional photos can be attached.
+2. While they type, **privacy screening** detects and redacts phone numbers, emails, social handles, names and street addresses.
+3. Photos are re-encoded on the device, which **removes GPS location and camera metadata** before upload. The server strips metadata again and stores photos encrypted.
+4. The citizen gets a **reference ID**. No account, email or IP is attached to the report.
+5. A **moderator** signs in, reviews the queue (privacy flags, duplicate flags, suggested category, photos) and approves, rejects or marks the report as a duplicate. Every action is logged.
+6. **Analytics** shows only aggregated, area-level trends to the public. No individual report text is ever published.
+7. **Recovery Support** lists counselling, rehab and family resources and lets anyone request confidential help.
+
+**Why it is better than the workarounds:** it is anonymous by design, it never publishes accusations about individuals, a human reviews everything, and it connects observation to support instead of punishment.
+
+> SafeTrace does not determine guilt, identify suspects or diagnose addiction. Reports are unverified observations, and automated suggestions are only hints for a human moderator.
+
+---
+
+## Features
+
+| Feature | Details |
+|---|---|
+| Anonymous reporting | No login, no identity stored, unique reference ID |
+| Privacy screening | Redacts phones, emails, handles, names, addresses in real time |
+| Evidence photos | Up to 3 photos, EXIF/GPS removed in browser and on server, AES-256-GCM encrypted, visible only to moderators |
+| Category suggestion | Keyword-based suggestion with confidence label and reasoning |
+| Duplicate detection | Flags similar reports from the same area, category and date range |
+| Moderator panel | Login/signup, review queue, approve / reject / duplicate, review history |
+| Public analytics | Monthly trends, district map, category breakdown (aggregated only) |
+| Recovery support | Resource directory, awareness articles, confidential support request |
+
+### Security
+
+- Passwords hashed with Node.js `scrypt`. Sessions are signed tokens in an **httpOnly, SameSite=Strict cookie**, so page scripts can't read them.
+- Login and signup are rate limited (10 attempts per 15 minutes per IP).
+- Report descriptions, support notes and photos are encrypted at rest with AES-256-GCM.
+- Moderator routes check the role on the server. Evidence images are served with `no-store` caching.
+- All secrets come from environment variables. `.env` is git-ignored.
+
+### SEO and discoverability
+
+- Every page is **prerendered to static HTML** at build time, so crawlers see real content instead of an empty `<div>`.
+- Unique title, meta description, canonical URL, Open Graph tags and **JSON-LD schema** (`Organization`, `WebSite`, page type) for each page.
+- `sitemap.xml`, `robots.txt` (search engines and AI crawlers allowed on public pages) and `llms.txt`.
+- Clean URLs with real links, one `<h1>` per page, and alt text on images.
+- Legacy URLs and trailing slashes get **301 redirects**. www/non-www is redirected to the canonical host, unknown pages return a real **404**, and preview hosts are marked `noindex`.
+- Optional Google Search Console verification via `GOOGLE_SITE_VERIFICATION`.
+
+---
+
+## Tech Stack
 
 | Technology | Purpose |
 |---|---|
-| React 19 | Frontend development |
-| TypeScript | Type safety |
-| Vite | Development and build |
-| Tailwind CSS | UI styling |
-| Node.js | Backend runtime |
-| Express.js | REST API |
-| Supabase | PostgreSQL database |
-| Google Gemini SDK | AI integration dependency |
-| Recharts | Data visualization |
-| Lucide React | Interface icons |
-| Motion | UI animations |
+| React 19 + TypeScript | Frontend |
+| Vite 8 | Dev server, build, and SSR prerender |
+| Tailwind CSS 4 | Styling |
+| React Router 7 | Routing |
+| Node.js 22 + Express 4 | REST API and static hosting |
+| Supabase (PostgreSQL) | Optional persistent storage |
+| Recharts | Charts |
+| Lucide React | Icons |
+| Render | Hosting (`render.yaml` blueprint) |
+
+AI coding assistants were used during development, as the hackathon rules allow.
 
 ---
 
-## Project Structure
+## Folder Structure
 
 ```text
 SafeTrace/
-│
-├── public/
-│   └── assets/
-│       └── aistudio/
-│
+├── public/                  # favicon and static assets
+├── scripts/
+│   └── prerender.mjs        # writes static HTML for every route after build
 ├── src/
-│   ├── components/
-│   ├── data/
+│   ├── components/          # Navbar, Footer, Logo, map, hero art
+│   ├── context/             # SafeTraceContext: auth session + API calls
+│   ├── data/                # districts, sample reports, resources, articles
+│   ├── pages/               # Home, Report, Analytics, Recovery, About, Admin, 404
+│   ├── seo/                 # route metadata, head tags, JSON-LD, site URL
 │   ├── server/
-│   │   ├── crypto.ts
-│   │   └── store.ts
-│   ├── utils/
-│   │   └── privacyScreening.ts
-│   └── types/
-│       └── safetrace.ts
-│
-├── supabase/
-│   └── schema.sql
-│
-├── .env.example
-├── .gitignore
-├── index.html
-├── package.json
-├── server.ts
-├── tsconfig.json
-└── vite.config.ts
+│   │   ├── crypto.ts        # scrypt hashing, AES-256-GCM, signed tokens
+│   │   ├── evidence.ts      # JPEG validation + metadata stripping
+│   │   └── store.ts         # Supabase store with encrypted in-memory fallback
+│   ├── types/               # shared TypeScript types
+│   ├── utils/               # privacy screening, browser photo processing
+│   ├── App.tsx              # routes
+│   ├── entry-server.tsx     # build-time renderer
+│   └── main.tsx             # browser entry
+├── supabase/schema.sql      # database tables
+├── server.ts                # Express API, auth, SEO routes
+├── render.yaml              # one-click Render deployment
+└── .env.example             # environment variable template
 ```
 
 ---
 
-## Installation & Setup
+## Run Locally
 
-### Prerequisites
-
-- Node.js
-- npm
-- Supabase account (optional for local demo mode)
-- Git
-
-### 1. Clone the repository
+**Requirements:** Node.js 22.18 or newer, npm, Git.
 
 ```bash
 git clone https://github.com/fadii1/SafeTrace.git
 cd SafeTrace
-```
-
-### 2. Install dependencies
-
-```bash
 npm install
-```
-
-### 3. Configure environment variables
-
-Create a `.env` file in the project root.
-
-Use the following configuration:
-
-```env
-GEMINI_API_KEY=your_gemini_api_key
-APP_URL=http://localhost:3000
-
-SUPABASE_URL=your_supabase_project_url
-SUPABASE_SERVICE_ROLE_KEY=your_supabase_service_role_key
-
-AUTH_TOKEN_SECRET=your_random_auth_secret
-ENCRYPTION_KEY=your_64_character_hex_key
-```
-
-**Security:** Never upload `.env` or private API keys to GitHub. Supabase service-role credentials must only be used on the backend.
-
-### 4. Configure Supabase
-
-1. Create a Supabase project.
-2. Open the SQL Editor.
-3. Open `supabase/schema.sql` from this repository.
-4. Copy its SQL contents.
-5. Execute the SQL in your Supabase project.
-6. Configure the Supabase environment variables.
-
-The application includes an encrypted in-memory fallback when Supabase is unavailable. This is intended for development and demonstrations; data in memory is not persistent.
-
-### 5. Run the application
-
-```bash
+cp .env.example .env        # Windows PowerShell: Copy-Item .env.example .env
 npm run dev
 ```
 
-Open:
+Open http://localhost:3000 and sign in with the test login above.
 
-```text
-http://localhost:3000
-```
+Without Supabase, data is kept in an **encrypted in-memory store** with sample reports. It resets when the server restarts.
 
-### 6. Build for production
-
-```bash
-npm run build
-```
-
-### 7. Preview production build
-
-```bash
-npm run preview
-```
-
----
-
-## API Endpoints
-
-| Method | Endpoint | Description |
-|---|---|---|
-| GET | `/api/auth/status` | Authentication and storage status |
-| POST | `/api/auth/signup` | Admin account registration |
-| POST | `/api/auth/login` | User/admin login |
-| GET | `/api/auth/me` | Current authenticated user |
-| GET | `/api/analytics` | Public aggregated analytics |
-| POST | `/api/reports` | Anonymous report submission |
-| POST | `/api/support-inquiries` | Submit support inquiry |
-| GET | `/api/admin/reports` | Retrieve moderation queue |
-| PATCH | `/api/admin/reports/:id` | Update report and review decision |
-| GET | `/api/health` | Not currently documented as an implemented endpoint |
-
----
-
-## Privacy & Security
-
-Privacy is a central principle of SafeTrace.
-
-- No public naming or shaming of individuals.
-- No public photographs or personal addresses.
-- Anonymous community reporting.
-- Automated screening and redaction of identifying details.
-- AES-256-GCM encryption for stored report descriptions and support notes.
-- Password hashing using Node.js scrypt.
-- JWT-based authentication.
-- Role-based admin route protection.
-- Row Level Security enabled on Supabase tables.
-- Public analytics exclude full report descriptions and reviewer notes.
-
-**Responsible AI:** SafeTrace does not determine criminal guilt, identify suspected individuals, or diagnose addiction. AI-generated suggestions are not verified facts. Human review is required.
-
----
-
-## Database Schema
-
-The Supabase database contains four main tables:
-
-| Table | Purpose |
+| Command | What it does |
 |---|---|
-| `safetrace_users` | User and admin accounts |
-| `safetrace_reports` | Encrypted community reports |
-| `safetrace_review_history` | Moderator actions |
-| `safetrace_support_inquiries` | Encrypted support requests |
+| `npm run dev` | Dev server with hot reload |
+| `npm run build` | Production build + prerendered HTML in `dist/` |
+| `npm start` | Serve the production build |
+| `npm run lint` | TypeScript type check |
 
-See `supabase/schema.sql` for the database structure.
+### Environment Variables
 
----
+All are optional for local use. See `.env.example`.
 
-## Future Enhancements
+| Variable | Purpose |
+|---|---|
+| `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Persistent database (server-side only) |
+| `AUTH_TOKEN_SECRET`, `ENCRYPTION_KEY` | Session signing and encryption keys. Random per start if empty |
+| `DEMO_ADMIN_EMAIL`, `DEMO_ADMIN_PASSWORD` | Demo moderator created on startup |
+| `ADMIN_SIGNUP_CODE` | If set, moderator signup requires this invite code |
+| `SITE_URL` | Public domain for canonical tags and sitemap |
+| `GOOGLE_SITE_VERIFICATION` | Search Console verification token |
+| `TRUST_PROXY` | `true` behind Render/Railway/Nginx |
 
-- Full Gemini AI integration for contextual report analysis.
-- Improved multilingual privacy screening.
-- Advanced duplicate detection.
-- More robust spam and abuse prevention.
-- Verified rehabilitation resource directory.
-- Improved mobile experience.
-- Production-grade authentication and access controls.
-- Secure integration with authorized community support organizations.
+### Supabase (optional)
 
----
-
-## Important Disclaimer
-
-SafeTrace is a community prevention and awareness project. Submitted reports are unverified observations and must never be treated as proof of criminal activity.
-
-The platform is not a law enforcement system, medical diagnostic tool, or emergency response service.
-
-All public information should remain privacy-preserving and aggregated.
+1. Create a Supabase project.
+2. Run `supabase/schema.sql` in the SQL Editor.
+3. Set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in `.env` (never in the frontend).
 
 ---
 
-## Contributing
+## Deployment
 
-Contributions and suggestions are welcome.
+1. Push this repository to GitHub.
+2. On [Render](https://render.com), choose **New + → Blueprint** and select the repository. `render.yaml` sets the build/start commands, the demo login, and generates the secrets.
+3. After deploy, copy the URL (e.g. `https://safetrace.onrender.com`) into the **Live demo** row at the top of this README.
+4. Optional: add `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` in the Render dashboard so data persists across restarts.
+5. Optional: add the site to [Google Search Console](https://search.google.com/search-console), set `GOOGLE_SITE_VERIFICATION`, and submit `/sitemap.xml`.
 
-1. Fork the repository.
-2. Create a feature branch.
-3. Make your changes.
-4. Test your implementation.
-5. Submit a pull request.
-
----
-
-## Project Information
-
-**Project:** SafeTrace  
-**Category:** Civic Technology & Social Impact  
-**Focus:** Community Safety, Drug Prevention, Privacy & Recovery Support  
-**Repository:** https://github.com/fadii1/SafeTrace
+Free Render instances sleep after inactivity, so the first request can take about a minute.
 
 ---
 
-**SafeTrace — A Healthier Community. A Safer Tomorrow.**
+## API
+
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| GET | `/api/auth/status` | Public | Storage mode and signup settings |
+| POST | `/api/auth/signup` | Public | Create account, sets session cookie |
+| POST | `/api/auth/login` | Public | Sign in, sets session cookie |
+| POST | `/api/auth/logout` | Public | Clear session |
+| GET | `/api/auth/me` | Signed in | Current user |
+| GET | `/api/analytics` | Public | Aggregated analytics |
+| POST | `/api/reports` | Public | Anonymous report (+ optional photos) |
+| POST | `/api/support-inquiries` | Public | Confidential support request |
+| GET | `/api/admin/reports` | Moderator | Review queue + history |
+| PATCH | `/api/admin/reports/:id` | Moderator | Update status or category |
+| GET | `/api/admin/evidence/:id` | Moderator | Decrypted evidence photo |
+
+---
+
+## Limitations and Next Steps
+
+- Category suggestion is keyword-based. Gemini integration is planned, not implemented.
+- The district map and recovery resources are sample data and need verified local partners.
+- Without Supabase, data resets on restart.
+- Next: Urdu-language privacy screening, verified rehab directory for Lahore, face blurring for photos.
+
+## Disclaimer
+
+SafeTrace is a prevention and awareness project. Reports are unverified observations and must never be treated as proof of criminal activity. It is not a law-enforcement system, a medical diagnostic tool, or an emergency service. In an emergency, call **1122** (Rescue) or **15** (Police).
+
+**SafeTrace: A Healthier Community. A Safer Tomorrow.**
