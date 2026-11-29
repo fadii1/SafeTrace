@@ -64,7 +64,7 @@ SafeTrace gives citizens a safe way to report what they observed and get help, w
 |---|---|
 | Anonymous reporting | No login, no identity stored, unique reference ID |
 | Privacy screening | Redacts phones, emails, handles, names, addresses in real time |
-| Evidence photos | Up to 3 photos, EXIF/GPS removed in browser and on server, AES-256-GCM encrypted, visible only to moderators |
+| Evidence photos | Up to 3 photos (1 MB each), EXIF/GPS removed in browser and on server, AES-256-GCM encrypted, visible only to moderators |
 | Category suggestion | Keyword-based suggestion with confidence label and reasoning |
 | Duplicate detection | Flags similar reports from the same area, category and date range |
 | Moderator panel | Login/signup, review queue, approve / reject / duplicate, review history |
@@ -102,7 +102,8 @@ SafeTrace gives citizens a safe way to report what they observed and get help, w
 | Supabase (PostgreSQL) | Optional persistent storage |
 | Recharts | Charts |
 | Lucide React | Icons |
-| Render | Hosting (`render.yaml` blueprint) |
+| Netlify | Hosting: static pages + serverless API (`netlify.toml`) |
+| serverless-http | Runs the Express app inside a Netlify Function |
 
 AI coding assistants were used during development, as the hackathon rules allow.
 
@@ -122,6 +123,7 @@ SafeTrace/
 │   ├── pages/               # Home, Report, Analytics, Recovery, About, Admin, 404
 │   ├── seo/                 # route metadata, head tags, JSON-LD, site URL
 │   ├── server/
+│   │   ├── app.ts           # Express API (shared by server.ts and Netlify)
 │   │   ├── crypto.ts        # scrypt hashing, AES-256-GCM, signed tokens
 │   │   ├── evidence.ts      # JPEG validation + metadata stripping
 │   │   └── store.ts         # Supabase store with encrypted in-memory fallback
@@ -130,8 +132,10 @@ SafeTrace/
 │   ├── App.tsx              # routes
 │   ├── entry-server.tsx     # build-time renderer
 │   └── main.tsx             # browser entry
+├── netlify/functions/api.ts # API as a Netlify Function
 ├── supabase/schema.sql      # database tables
-├── server.ts                # Express API, auth, SEO routes
+├── server.ts                # local/Render server (API + pages)
+├── netlify.toml             # Netlify build, redirects, headers
 ├── render.yaml              # one-click Render deployment
 └── .env.example             # environment variable template
 ```
@@ -185,13 +189,32 @@ All are optional for local use. See `.env.example`.
 
 ## Deployment
 
-1. Push this repository to GitHub.
-2. On [Render](https://render.com), choose **New + → Blueprint** and select the repository. `render.yaml` sets the build/start commands, the demo login, and generates the secrets.
-3. After deploy, copy the URL (e.g. `https://safetrace.onrender.com`) into the **Live demo** row at the top of this README.
-4. Optional: add `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` in the Render dashboard so data persists across restarts.
-5. Optional: add the site to [Google Search Console](https://search.google.com/search-console), set `GOOGLE_SITE_VERIFICATION`, and submit `/sitemap.xml`.
+### Netlify (primary)
 
-Free Render instances sleep after inactivity, so the first request can take about a minute.
+The prerendered pages in `dist/` are served as static files. The Express API runs as a Netlify Function (`netlify/functions/api.ts`), and `netlify.toml` routes `/api/*` to it.
+
+1. On [Netlify](https://app.netlify.com), choose **Add new site → Import an existing project → GitHub** and select this repository. Build settings are read from `netlify.toml`.
+2. In **Site configuration → Environment variables**, add:
+
+   | Key | Value |
+   |---|---|
+   | `AUTH_TOKEN_SECRET` | 64 random hex characters |
+   | `ENCRYPTION_KEY` | 64 random hex characters |
+   | `DEMO_ADMIN_EMAIL` | `judge@safetrace.demo` |
+   | `DEMO_ADMIN_PASSWORD` | `SafeTrace2026!` |
+   | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Strongly recommended (see below) |
+
+   Generate a secret with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`.
+3. Click **Deploy**, then copy the site URL into the **Live demo** row at the top of this README.
+4. Optional: add the site to [Google Search Console](https://search.google.com/search-console), set `GOOGLE_SITE_VERIFICATION`, redeploy, and submit `/sitemap.xml`.
+
+**Use Supabase on Netlify.** Serverless functions don't keep memory between cold starts, and different instances don't share it. Without Supabase, a submitted report can disappear or fail to show up in the moderator queue. The secrets above must also be fixed values, or sessions break between instances.
+
+Evidence photos are limited to 1 MB each after compression, because Netlify caps function requests at 6 MB.
+
+### Render (alternative)
+
+On [Render](https://render.com), choose **New + → Blueprint** and select the repository. `render.yaml` sets everything up. Render runs one long-lived server, so the in-memory demo store works there without Supabase. Free instances sleep after inactivity, so the first request can take about a minute.
 
 ---
 
