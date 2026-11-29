@@ -7,11 +7,12 @@ import {
 import {
   type CommunityReport,
   type DuplicateFlag,
+  type EvidenceAttachment,
   type ReportCategory,
   ReportStatus,
   type ReviewHistoryEntry,
 } from '../types/safetrace.ts';
-import { decryptText, encryptText } from './crypto.ts';
+import { decryptBuffer, decryptText, encryptBuffer, encryptText } from './crypto.ts';
 
 export interface StoredUser {
   id: string;
@@ -117,6 +118,14 @@ const memoryReports: EncryptedReportRecord[] = INITIAL_DEMO_REPORTS.map((r) => {
 });
 const memoryHistory: ReviewHistoryEntry[] = [...INITIAL_REVIEW_HISTORY];
 const memoryInquiries: EncryptedSupportRecord[] = [];
+
+interface EncryptedEvidenceRecord extends EvidenceAttachment {
+  encryptedData: string;
+  encryptionIv: string;
+  encryptionTag: string;
+  createdAt: string;
+}
+const memoryEvidence: EncryptedEvidenceRecord[] = [];
 
 export function isSupabaseConfigured(): boolean {
   return Boolean(
@@ -283,8 +292,10 @@ export async function listReportsForAdmin(): Promise<CommunityReport[]> {
   }
 
   const activeRecords = records ?? memoryReports;
+  const evidenceByReport = await listEvidenceByReport();
 
   return activeRecords.map((rec) => ({
+    evidence: evidenceByReport.get(rec.id) ?? [],
     id: rec.id,
     category: rec.category,
     aiSuggestedCategory: rec.aiSuggestedCategory,
@@ -575,4 +586,143 @@ export async function getNextReportSequenceNumber(): Promise<number> {
     }
   }
   return 842 + (memoryReports.length - INITIAL_DEMO_REPORTS.length);
+}
+
+// ---------------------------------------------------------------------------
+// Evidence photos (AES-256-GCM encrypted, moderator-only access)
+// ---------------------------------------------------------------------------
+
+export async function insertReportEvidence(
+  reportId: string,
+  photos: Buffer[]
+): Promise<EvidenceAttachment[]> {
+  if (photos.length === 0) return [];
+
+  const records: EncryptedEvidenceRecord[] = photos.map((data) => {
+    const enc = encryptBuffer(data);
+    return {
+      id: `EV-${crypto.randomUUID()}`,
+      reportId,
+      mimeType: 'image/jpeg',
+      sizeBytes: data.length,
+      encryptedData: enc.ciphertext,
+      encryptionIv: enc.iv,
+      encryptionTag: enc.authTag,
+      createdAt: new Date().toISOString(),
+    };
+  });
+
+  const supabase = getSupabaseClient();
+  let stored = false;
+  if (supabase) {
+    try {
+      const { error } = await supabase.from('safetrace_report_evidence').insert(
+        records.map((r) => ({
+          id: r.id,
+          report_id: r.reportId,
+          mime_type: r.mimeType,
+          size_bytes: r.sizeBytes,
+          encrypted_data: r.encryptedData,
+          encryption_iv: r.encryptionIv,
+          encryption_tag: r.encryptionTag,
+          created_at: r.createdAt,
+        }))
+      );
+      if (error) markSupabaseUnavailable(error);
+      else stored = true;
+    } catch (err) {
+      markSupabaseUnavailable(err);
+    }
+  }
+  if (!stored) memoryEvidence.push(...records);
+
+  return records.map(({ id, reportId: rid, mimeType, sizeBytes }) => ({
+    id,
+    reportId: rid,
+    mimeType,
+    sizeBytes,
+  }));
+}
+
+async function listEvidenceByReport(): Promise<Map<string, EvidenceAttachment[]>> {
+  let items: EvidenceAttachment[] | null = null;
+  const supabase = getSupabaseClient();
+  if (supabase) {
+    try {
+      const { data, error } = await supabase
+        .from('safetrace_report_evidence')
+        .select('id, report_id, mime_type, size_bytes')
+        .order('created_at', { ascending: true });
+      if (error) {
+        markSupabaseUnavailable(error);
+      } else {
+        items = (data ?? []).map((row) => ({
+          id: String(row.id),
+          reportId: String(row.report_id),
+          mimeType: 'image/jpeg' as const,
+          sizeBytes: Number(row.size_bytes),
+        }));
+      }
+    } catch (err) {
+      markSupabaseUnavailable(err);
+    }
+  }
+
+  const source =
+    items ??
+    memoryEvidence.map(({ id, reportId, mimeType, sizeBytes }) => ({
+      id,
+      reportId,
+      mimeType,
+      sizeBytes,
+    }));
+
+  const grouped = new Map<string, EvidenceAttachment[]>();
+  for (const item of source) {
+    const list = grouped.get(item.reportId) ?? [];
+    list.push(item);
+    grouped.set(item.reportId, list);
+  }
+  return grouped;
+}
+
+export async function getEvidenceFile(
+  evidenceId: string
+): Promise<{ mimeType: 'image/jpeg'; data: Buffer } | null> {
+  const supabase = getSupabaseClient();
+  if (supabase) {
+    try {
+      const { data, error } = await supabase
+        .from('safetrace_report_evidence')
+        .select('encrypted_data, encryption_iv, encryption_tag')
+        .eq('id', evidenceId)
+        .maybeSingle();
+      if (error) {
+        markSupabaseUnavailable(error);
+      } else {
+        if (!data) return null;
+        return {
+          mimeType: 'image/jpeg',
+          data: decryptBuffer({
+            ciphertext: String(data.encrypted_data),
+            iv: String(data.encryption_iv),
+            authTag: String(data.encryption_tag),
+          }),
+        };
+      }
+    } catch (err) {
+      markSupabaseUnavailable(err);
+    }
+  }
+
+  const rec = memoryEvidence.find((e) => e.id === evidenceId);
+  if (!rec) return null;
+  return {
+    mimeType: rec.mimeType,
+    data: decryptBuffer({
+      ciphertext: rec.encryptedData,
+      iv: rec.encryptionIv,
+      authTag: rec.encryptionTag,
+    }),
+  };
 }

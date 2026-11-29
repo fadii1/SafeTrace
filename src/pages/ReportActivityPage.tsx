@@ -9,11 +9,17 @@ import {
   MapPin,
   ShieldAlert,
   UploadCloud,
+  X,
 } from 'lucide-react';
 import { DEMO_DISTRICTS } from '../data/demoData';
 import { useSafeTrace } from '../context/SafeTraceContext';
 import { CommunityReport, DistrictId, ReportCategory } from '../types/safetrace';
 import { screenAndRedactText } from '../utils/privacyScreening';
+import {
+  MAX_EVIDENCE_PHOTOS,
+  type PreparedEvidence,
+  prepareEvidencePhoto,
+} from '../utils/evidenceImage';
 
 export function ReportActivityPage() {
   const { submitReport, currentUser } = useSafeTrace();
@@ -31,7 +37,49 @@ export function ReportActivityPage() {
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [submittedReport, setSubmittedReport] = useState<CommunityReport | null>(null);
 
+  const [evidence, setEvidence] = useState<PreparedEvidence[]>([]);
+  const [evidenceError, setEvidenceError] = useState('');
+  const [isProcessingEvidence, setIsProcessingEvidence] = useState(false);
+
   const liveScreening = useMemo(() => screenAndRedactText(description), [description]);
+
+  const clearEvidence = () => {
+    evidence.forEach((e) => URL.revokeObjectURL(e.previewUrl));
+    setEvidence([]);
+    setEvidenceError('');
+  };
+
+  const handleEvidenceSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = '';
+    if (files.length === 0) return;
+    setEvidenceError('');
+
+    const remaining = MAX_EVIDENCE_PHOTOS - evidence.length;
+    if (files.length > remaining) {
+      setEvidenceError(`You can attach up to ${MAX_EVIDENCE_PHOTOS} photos.`);
+    }
+
+    setIsProcessingEvidence(true);
+    const prepared: PreparedEvidence[] = [];
+    for (const file of files.slice(0, Math.max(remaining, 0))) {
+      try {
+        prepared.push(await prepareEvidencePhoto(file));
+      } catch (err) {
+        setEvidenceError(err instanceof Error ? err.message : 'Could not process photo.');
+      }
+    }
+    setEvidence((prev) => [...prev, ...prepared]);
+    setIsProcessingEvidence(false);
+  };
+
+  const removeEvidence = (id: string) => {
+    setEvidence((prev) => {
+      const target = prev.find((p) => p.id === id);
+      if (target) URL.revokeObjectURL(target.previewUrl);
+      return prev.filter((p) => p.id !== id);
+    });
+  };
 
   const validate = () => {
     const nextErrors: Record<string, string> = {};
@@ -64,7 +112,9 @@ export function ReportActivityPage() {
         districtId: districtId as DistrictId,
         observedDate,
         description,
+        evidence: evidence.map((ev) => ({ dataBase64: ev.dataBase64 })),
       });
+      clearEvidence();
       setSubmittedReport(created);
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : 'Unable to submit report.');
@@ -81,6 +131,7 @@ export function ReportActivityPage() {
     setPrivacyConsent(false);
     setErrors({});
     setSubmitError('');
+    clearEvidence();
     setSubmittedReport(null);
   };
 
@@ -122,6 +173,14 @@ export function ReportActivityPage() {
                 {submittedReport.aiSuggestedCategory}
               </p>
             </div>
+            {(submittedReport.evidence?.length ?? 0) > 0 && (
+              <div>
+                <p className="text-xs text-[#5C584F]">Evidence</p>
+                <p className="mt-1 text-sm text-[#1B1A17]">
+                  {submittedReport.evidence!.length} photo(s), encrypted, metadata removed
+                </p>
+              </div>
+            )}
           </div>
 
           {submittedReport.privacyFlagged && (
@@ -317,18 +376,76 @@ export function ReportActivityPage() {
             </div>
 
             <div>
-              <span className="block text-sm font-medium text-[#5C584F]">
-                Evidence Upload
-              </span>
-              <div
-                aria-disabled="true"
-                className="mt-2 flex items-center justify-center gap-3 rounded-xl border border-dashed border-[#D6CEBD] bg-[#F2ECE1]/60 px-4 py-4 text-center cursor-not-allowed"
-              >
-                <UploadCloud className="h-5 w-5 text-[#5C584F]" aria-hidden="true" />
-                <span className="text-xs font-medium text-[#5C584F]">
-                  Disabled in demo mode
+              <div className="flex items-center justify-between">
+                <span className="block text-sm font-medium text-[#1B1A17]">
+                  Evidence Photos <span className="font-normal text-[#5C584F]">(optional)</span>
+                </span>
+                <span className="text-xs text-[#5C584F] tabular-nums">
+                  {evidence.length} / {MAX_EVIDENCE_PHOTOS}
                 </span>
               </div>
+
+              {evidence.length < MAX_EVIDENCE_PHOTOS && (
+                <label
+                  htmlFor="report-evidence"
+                  className={`mt-2 flex items-center justify-center gap-3 rounded-xl border border-dashed border-[#D6CEBD] bg-[#F2ECE1]/60 px-4 py-4 text-center transition-colors ${
+                    isProcessingEvidence
+                      ? 'cursor-wait opacity-70'
+                      : 'cursor-pointer hover:border-[#1F4E46] hover:bg-[#F2ECE1]'
+                  }`}
+                >
+                  <UploadCloud className="h-5 w-5 text-[#1F4E46]" aria-hidden="true" />
+                  <span className="text-xs font-medium text-[#1B1A17]">
+                    {isProcessingEvidence
+                      ? 'Removing location data...'
+                      : 'Add photos of the place or items, not people'}
+                  </span>
+                  <input
+                    id="report-evidence"
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    disabled={isProcessingEvidence}
+                    onChange={handleEvidenceSelect}
+                    className="sr-only"
+                  />
+                </label>
+              )}
+
+              <p className="mt-1.5 text-xs text-[#5C584F]">
+                GPS location and camera details are removed on your device before upload. Do not
+                include faces, license plates, or house numbers.
+              </p>
+
+              {evidenceError && (
+                <p role="alert" className="mt-1.5 text-xs font-medium text-[#B85D43]">
+                  {evidenceError}
+                </p>
+              )}
+
+              {evidence.length > 0 && (
+                <ul className="mt-3 flex flex-wrap gap-3">
+                  {evidence.map((ev, idx) => (
+                    <li key={ev.id} className="relative">
+                      <img
+                        src={ev.previewUrl}
+                        alt={`Evidence photo ${idx + 1} preview`}
+                        width={88}
+                        height={88}
+                        className="h-22 w-22 rounded-lg border border-[#E2DACB] object-cover"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => removeEvidence(ev.id)}
+                        aria-label={`Remove evidence photo ${idx + 1}`}
+                        className="absolute -right-2 -top-2 flex h-6 w-6 items-center justify-center rounded-full border border-[#D6CEBD] bg-[#FFFFFF] text-[#5C584F] hover:text-[#B85D43]"
+                      >
+                        <X className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
 
             <div className="rounded-xl border border-[#E2DACB] bg-[#F2ECE1]/60 p-4">
@@ -362,7 +479,7 @@ export function ReportActivityPage() {
             <div className="flex justify-end pt-1">
               <button
                 type="submit"
-                disabled={isSubmitting}
+                disabled={isSubmitting || isProcessingEvidence}
                 className="inline-flex items-center justify-center gap-2 rounded-full bg-[#1F4E46] px-7 py-3.5 text-sm font-semibold text-[#FFFFFF] transition-all duration-150 hover:bg-[#163A34] disabled:opacity-60 whitespace-nowrap"
               >
                 <span>{isSubmitting ? 'Submitting...' : 'Submit Anonymously'}</span>

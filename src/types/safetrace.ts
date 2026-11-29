@@ -46,6 +46,13 @@ export interface DuplicateFlag {
   reason?: string;
 }
 
+export interface EvidenceAttachment {
+  id: string;
+  reportId: string;
+  mimeType: 'image/jpeg';
+  sizeBytes: number;
+}
+
 export interface CommunityReport {
   id: string;
   category: ReportCategory;
@@ -64,6 +71,8 @@ export interface CommunityReport {
   privacyFlagTypes: string[];
   duplicateFlag: DuplicateFlag;
   reviewerNote?: string;
+  /** Only populated for moderators. Never included in public analytics. */
+  evidence?: EvidenceAttachment[];
 }
 
 export interface ReviewHistoryEntry {
