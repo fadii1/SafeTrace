@@ -7,7 +7,7 @@
 |---|---|
 | **Hackathon** | GDG on Campus COMSATS Lahore · Problem to Product 2026 |
 | **Theme** | 01 · Smart Society & Civic Innovation (with 02 · Health & Human Wellbeing) |
-| **Live demo** | _Add your Render URL here after deploying (see [Deployment](#deployment))_ |
+| **Live demo** | https://safetrace-d6on.netlify.app/ |
 | **Repository** | https://github.com/fadii1/SafeTrace |
 
 ---
