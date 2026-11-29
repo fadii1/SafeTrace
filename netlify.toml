@@ -1,0 +1,63 @@
+# Netlify deployment: static prerendered pages from dist/ + the API as a serverless function.
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+  # Keep Vite and other dev-only tooling out of the function bundle.
+  external_node_modules = ["vite"]
+
+# API -> serverless function
+[[redirects]]
+  from = "/api/*"
+  to = "/.netlify/functions/api/:splat"
+  status = 200
+  force = true
+
+# Legacy / alias URLs -> canonical pages (same list as src/seo/routes.ts)
+[[redirects]]
+  from = "/home"
+  to = "/"
+  status = 301
+[[redirects]]
+  from = "/index.html"
+  to = "/"
+  status = 301
+[[redirects]]
+  from = "/report-activity"
+  to = "/report"
+  status = 301
+[[redirects]]
+  from = "/dashboard"
+  to = "/analytics"
+  status = 301
+[[redirects]]
+  from = "/support"
+  to = "/recovery"
+  status = 301
+[[redirects]]
+  from = "/admin/login"
+  to = "/login"
+  status = 301
+[[redirects]]
+  from = "/register"
+  to = "/signup"
+  status = 301
+
+# Unknown paths fall through to dist/404.html with a real 404 status (Netlify default).
+
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"

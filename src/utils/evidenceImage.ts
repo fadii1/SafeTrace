@@ -5,7 +5,7 @@
 
 export const MAX_EVIDENCE_PHOTOS = 3;
 const MAX_INPUT_BYTES = 15 * 1024 * 1024;
-const MAX_OUTPUT_BYTES = 2 * 1024 * 1024;
+const MAX_OUTPUT_BYTES = 1024 * 1024; // must match MAX_EVIDENCE_BYTES in src/server/evidence.ts
 const MAX_DIMENSION = 1600;
 
 export interface PreparedEvidence {

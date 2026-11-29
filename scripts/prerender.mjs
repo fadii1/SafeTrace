@@ -41,4 +41,47 @@ for (const meta of [...ROUTES, NOT_FOUND_META]) {
   console.log(`[prerender] ${meta.path.padEnd(11)} -> dist/${file} (${appHtml.length} chars)`);
 }
 
+// Static crawler files for static hosts (Netlify). The Node server also serves dynamic versions.
+const indexable = ROUTES.filter((r) => r.indexable);
+const isNetlifyPreview = process.env.NETLIFY === 'true' && process.env.CONTEXT !== 'production';
+if (siteUrl) {
+  const lastmod = new Date().toISOString().slice(0, 10);
+  const urls = indexable
+    .map(
+      (r) =>
+        `  <url>\n    <loc>${siteUrl}${r.path}</loc>\n    <lastmod>${lastmod}</lastmod>\n` +
+        (r.changefreq ? `    <changefreq>${r.changefreq}</changefreq>\n` : '') +
+        (r.priority !== undefined ? `    <priority>${r.priority.toFixed(1)}</priority>\n` : '') +
+        '  </url>'
+    )
+    .join('\n');
+  fs.writeFileSync(
+    path.join(distDir, 'sitemap.xml'),
+    `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`
+  );
+}
+fs.writeFileSync(
+  path.join(distDir, 'robots.txt'),
+  !siteUrl || isNetlifyPreview
+    ? 'User-agent: *\nDisallow: /\n'
+    : [
+        'User-agent: *',
+        'Allow: /',
+        'Disallow: /api/',
+        'Disallow: /admin',
+        'Disallow: /login',
+        'Disallow: /signup',
+        '',
+        `Sitemap: ${siteUrl}/sitemap.xml`,
+        '',
+      ].join('\n')
+);
+fs.writeFileSync(
+  path.join(distDir, 'llms.txt'),
+  `# SafeTrace\n\n> Privacy-first community platform for anonymous drug-activity reporting, aggregated neighborhood trends, and addiction recovery support. Reports are unverified observations, never proof of wrongdoing.\n\n## Pages\n\n${indexable
+    .map((r) => `- [${r.title}](${siteUrl}${r.path}): ${r.description}`)
+    .join('\n')}\n`
+);
+console.log(`[prerender] robots.txt, llms.txt${siteUrl ? ', sitemap.xml' : ''} written`);
+
 fs.rmSync(ssrDir, { recursive: true, force: true });

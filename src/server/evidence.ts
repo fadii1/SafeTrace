@@ -4,7 +4,8 @@
 // every metadata segment (APP1–APP15, comments) again before encrypting.
 
 export const MAX_EVIDENCE_FILES = 3;
-export const MAX_EVIDENCE_BYTES = 2 * 1024 * 1024; // 2 MB per photo after re-encoding
+// 1 MB per photo after re-encoding. 3 photos stay under Netlify's 6 MB function request limit.
+export const MAX_EVIDENCE_BYTES = 1024 * 1024;
 const MAX_BASE64_LENGTH = Math.ceil(MAX_EVIDENCE_BYTES / 3) * 4 + 4;
 
 export class EvidenceValidationError extends Error {}
@@ -74,14 +75,14 @@ export function parseEvidencePayload(raw: unknown): Buffer[] {
         ? (item as { dataBase64: unknown }).dataBase64
         : undefined;
     if (typeof data !== 'string' || data.length === 0 || data.length > MAX_BASE64_LENGTH) {
-      throw new EvidenceValidationError('Each photo must be 2 MB or smaller.');
+      throw new EvidenceValidationError('Each photo must be 1 MB or smaller.');
     }
     if (!/^[A-Za-z0-9+/]+={0,2}$/.test(data)) {
       throw new EvidenceValidationError('Invalid evidence encoding.');
     }
     const buf = Buffer.from(data, 'base64');
     if (buf.length > MAX_EVIDENCE_BYTES) {
-      throw new EvidenceValidationError('Each photo must be 2 MB or smaller.');
+      throw new EvidenceValidationError('Each photo must be 1 MB or smaller.');
     }
     return stripJpegMetadata(buf);
   });

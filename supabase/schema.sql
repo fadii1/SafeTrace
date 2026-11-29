@@ -59,7 +59,7 @@ CREATE TABLE IF NOT EXISTS safetrace_report_evidence (
   id TEXT PRIMARY KEY,
   report_id TEXT NOT NULL REFERENCES safetrace_reports(id) ON DELETE CASCADE,
   mime_type TEXT NOT NULL CHECK (mime_type IN ('image/jpeg')),
-  size_bytes INTEGER NOT NULL CHECK (size_bytes > 0 AND size_bytes <= 2097152),
+  size_bytes INTEGER NOT NULL CHECK (size_bytes > 0 AND size_bytes <= 1048576),
   encrypted_data TEXT NOT NULL, -- AES-256-GCM ciphertext (base64)
   encryption_iv TEXT NOT NULL,
   encryption_tag TEXT NOT NULL,
