@@ -5,6 +5,11 @@
 
 [build.environment]
   NODE_VERSION = "22"
+  # The demo moderator credentials (DEMO_ADMIN_EMAIL / DEMO_ADMIN_PASSWORD) are intentionally
+  # published in these docs/templates for judges and testers. Without this, Netlify's secrets
+  # scanning finds their values here and fails the build. Build output (dist/) and function
+  # bundles are still scanned, so a real leak into shipped code would still be caught.
+  SECRETS_SCAN_OMIT_PATHS = ".env.example,README.md,render.yaml"
 
 [functions]
   directory = "netlify/functions"
