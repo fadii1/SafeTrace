@@ -63,28 +63,57 @@ let cachedClient: { url: string; key: string; client: SupabaseClient } | null = 
  * Returns a Supabase client when SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are set,
  * otherwise null (local demo mode with the encrypted in-memory store).
  */
-function getSupabaseClient(): SupabaseClient | null {
-  const url = process.env.SUPABASE_URL?.trim();
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
-  if (!url || !key) return null;
+/** Removes surrounding quotes/whitespace that often sneak in when pasting into dashboards. */
+function cleanEnv(value: string | undefined): string {
+  return (value ?? '').trim().replace(/^["']+|["']+$/g, '').trim();
+}
 
-  if (cachedClient && cachedClient.url === url && cachedClient.key === key) {
+/**
+ * Accepts "https://ref.supabase.co", "ref.supabase.co", or just the project ref.
+ * Throws a StorageError describing the problem (never the value itself).
+ */
+function normalizeSupabaseUrl(raw: string): string {
+  let value = raw.replace(/\/+$/, '');
+  if (/^(sb_|eyJ)/.test(value)) {
+    throw new StorageError(
+      'SUPABASE_URL contains an API key. Put the Project URL (https://<ref>.supabase.co) here and the secret key in SUPABASE_SERVICE_ROLE_KEY.'
+    );
+  }
+  if (/^[a-z0-9]{15,30}$/.test(value)) value = `${value}.supabase.co`;
+  if (!/^https?:\/\//i.test(value)) value = `https://${value}`;
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    throw new StorageError(
+      `SUPABASE_URL is not a valid URL (length ${raw.length}${/\s/.test(raw) ? ', contains spaces' : ''}). Expected https://<ref>.supabase.co`
+    );
+  }
+  return parsed.origin;
+}
+
+function getSupabaseClient(): SupabaseClient | null {
+  const rawUrl = cleanEnv(process.env.SUPABASE_URL);
+  const key = cleanEnv(process.env.SUPABASE_SERVICE_ROLE_KEY);
+  if (!rawUrl || !key) return null;
+
+  if (cachedClient && cachedClient.url === rawUrl && cachedClient.key === key) {
     return cachedClient.client;
   }
 
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    throw new StorageError('SUPABASE_URL is not a valid URL.');
+  if (/^https?:\/\//i.test(key) || !/^(sb_secret_|eyJ)/.test(key)) {
+    throw new StorageError(
+      /^sb_publishable_/.test(key)
+        ? 'SUPABASE_SERVICE_ROLE_KEY is the publishable key. Use the secret key (sb_secret_...) instead.'
+        : 'SUPABASE_SERVICE_ROLE_KEY does not look like a Supabase secret key (expected sb_secret_... or eyJ...).'
+    );
   }
-  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-    throw new StorageError('SUPABASE_URL must start with https://');
-  }
+
+  const url = normalizeSupabaseUrl(rawUrl);
   const client = createClient(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
-  cachedClient = { url, key, client };
+  cachedClient = { url: rawUrl, key, client };
   return client;
 }
 
@@ -141,9 +170,7 @@ interface EncryptedEvidenceRecord extends EvidenceAttachment {
 const memoryEvidence: EncryptedEvidenceRecord[] = [];
 
 export function isSupabaseConfigured(): boolean {
-  return Boolean(
-    process.env.SUPABASE_URL?.trim() && process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
-  );
+  return Boolean(cleanEnv(process.env.SUPABASE_URL) && cleanEnv(process.env.SUPABASE_SERVICE_ROLE_KEY));
 }
 
 export async function getAuthSystemStatus(): Promise<{
