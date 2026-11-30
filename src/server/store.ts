@@ -305,6 +305,20 @@ export async function listReportsForAdmin(): Promise<CommunityReport[]> {
   const activeRecords = records ?? memoryReports;
   const evidenceByReport = await listEvidenceByReport();
 
+  const safeDecrypt = (rec: EncryptedReportRecord) => {
+    try {
+      return decryptText({
+        ciphertext: rec.encryptedDescription,
+        iv: rec.encryptionIv,
+        authTag: rec.encryptionTag,
+      });
+    } catch {
+      // Encrypted with a different ENCRYPTION_KEY. Show a placeholder instead of
+      // failing the whole moderation queue.
+      return '[Unable to decrypt: this report was saved with a different ENCRYPTION_KEY.]';
+    }
+  };
+
   return activeRecords.map((rec) => ({
     evidence: evidenceByReport.get(rec.id) ?? [],
     id: rec.id,
@@ -317,11 +331,7 @@ export async function listReportsForAdmin(): Promise<CommunityReport[]> {
     observedDate: rec.observedDate,
     submittedAt: rec.submittedAt,
     summary: rec.summary,
-    redactedDescription: decryptText({
-      ciphertext: rec.encryptedDescription,
-      iv: rec.encryptionIv,
-      authTag: rec.encryptionTag,
-    }),
+    redactedDescription: safeDecrypt(rec),
     status: rec.status,
     verified: rec.verified,
     privacyFlagged: rec.privacyFlagged,

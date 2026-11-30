@@ -75,3 +75,21 @@ ALTER TABLE safetrace_reports ENABLE ROW LEVEL SECURITY;
 ALTER TABLE safetrace_review_history ENABLE ROW LEVEL SECURITY;
 ALTER TABLE safetrace_support_inquiries ENABLE ROW LEVEL SECURITY;
 ALTER TABLE safetrace_report_evidence ENABLE ROW LEVEL SECURITY;
+
+-- Newer Supabase projects do not grant table access automatically. Only the server's
+-- service_role gets access; anon/authenticated (browser keys) get nothing.
+GRANT USAGE ON SCHEMA public TO service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON
+  safetrace_users,
+  safetrace_reports,
+  safetrace_review_history,
+  safetrace_support_inquiries,
+  safetrace_report_evidence
+TO service_role;
+REVOKE ALL ON
+  safetrace_users,
+  safetrace_reports,
+  safetrace_review_history,
+  safetrace_support_inquiries,
+  safetrace_report_evidence
+FROM anon, authenticated;
