@@ -61,7 +61,7 @@ export function AboutPage() {
   return (
     <div className="mx-auto max-w-[1200px] px-4 py-10 sm:px-6 lg:px-8">
       <section className="max-w-2xl">
-        <h1 className="font-serif text-3xl font-bold text-[#1B1A17] text-balance sm:text-5xl">
+        <h1 className="font-serif text-3xl font-bold text-[#1B1A17] text-balance sm:text-4xl">
           Our Mission
         </h1>
         <p className="mt-4 text-base leading-relaxed text-[#5C584F] sm:text-lg">

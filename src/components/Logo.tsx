@@ -5,7 +5,7 @@ interface LogoProps {
 
 export function SafeTraceLogo({ className = '', size = 'md' }: LogoProps) {
   const iconSize = size === 'sm' ? 'h-7 w-7' : 'h-8 w-8';
-  const textSize = size === 'sm' ? 'text-xl' : 'text-2xl';
+  const textSize = size === 'sm' ? 'text-lg' : 'text-xl';
 
   return (
     <span className={`inline-flex items-center gap-2.5 whitespace-nowrap shrink-0 ${className}`}>
@@ -42,7 +42,7 @@ export function SafeTraceLogo({ className = '', size = 'md' }: LogoProps) {
           fill="#1F4E46"
         />
       </svg>
-      <span className={`font-serif font-bold tracking-tight ${textSize}`}>
+      <span className={`font-extrabold tracking-tight ${textSize}`}>
         <span className="text-[#1B1A17]">Safe</span>
         <span className="text-[#1F4E46]">Trace</span>
       </span>

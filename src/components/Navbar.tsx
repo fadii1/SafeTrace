@@ -1,49 +1,44 @@
 import { useState } from 'react';
-import { Link, NavLink, useLocation } from 'react-router-dom';
-import { Menu, X } from 'lucide-react';
+import { Link, NavLink } from 'react-router-dom';
+import { ArrowRight, Menu, X } from 'lucide-react';
 import { SafeTraceLogo } from './Logo';
 import { useSafeTrace } from '../context/SafeTraceContext';
 
 const NAV_ITEMS = [
-  { to: '/', label: 'Home' },
-  { to: '/report', label: 'Report Activity' },
-  { to: '/analytics', label: 'Analytics' },
-  { to: '/recovery', label: 'Recovery Support' },
+  { to: '/analytics', label: 'Community Trends' },
+  { to: '/recovery', label: 'Get Support' },
   { to: '/about', label: 'About' },
 ];
 
 export function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const { currentUser } = useSafeTrace();
-  const location = useLocation();
 
-  const isAdmin = currentUser?.role === 'admin';
+  // Moderators reach the panel at /login. The link only appears once they are signed in,
+  // so citizens never see a login prompt on the public site.
+  const navItems =
+    currentUser?.role === 'admin' ? [...NAV_ITEMS, { to: '/admin', label: 'Admin Panel' }] : NAV_ITEMS;
 
   return (
     <header className="sticky top-0 z-40 border-b border-[#E2DACB] bg-[#FFFFFF]/95 backdrop-blur-md">
-      <div className="mx-auto flex max-w-[1360px] items-center justify-between gap-8 px-4 py-3.5 sm:px-6 lg:px-8">
-        {/* Zone 1: Single-line Brand Wordmark */}
+      <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-6 px-4 py-3 sm:px-6 lg:px-8">
         <Link
           to="/"
-          className="whitespace-nowrap shrink-0 rounded-md focus-visible:outline-2 focus-visible:outline-[#1F4E46]"
-          aria-label="SafeTrace Home"
+          className="shrink-0 rounded-md"
+          aria-label="SafeTrace home"
           onClick={() => setMobileOpen(false)}
         >
           <SafeTraceLogo />
         </Link>
 
-        {/* Zone 2: 5 concise single-line text navigation links */}
-        <nav className="hidden lg:flex items-center gap-7" aria-label="Primary Navigation">
-          {NAV_ITEMS.map((item) => (
+        <nav className="hidden md:flex items-center gap-8" aria-label="Primary">
+          {navItems.map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
-              end={item.to === '/'}
               className={({ isActive }) =>
-                `relative py-1.5 text-sm font-medium whitespace-nowrap shrink-0 transition-colors duration-150 ${
-                  isActive
-                    ? 'text-[#1B1A17]'
-                    : 'text-[#5C584F] hover:text-[#1B1A17]'
+                `relative py-1.5 text-[15px] font-medium whitespace-nowrap transition-colors ${
+                  isActive ? 'text-[#1B1A17]' : 'text-[#5C584F] hover:text-[#1B1A17]'
                 }`
               }
             >
@@ -51,7 +46,7 @@ export function Navbar() {
                 <>
                   <span>{item.label}</span>
                   <span
-                    className={`absolute inset-x-0 -bottom-0.5 h-0.5 rounded-full bg-[#1F4E46] transition-transform duration-150 origin-left ${
+                    className={`absolute inset-x-0 -bottom-0.5 h-0.5 rounded-full bg-[#1F4E46] transition-transform origin-left ${
                       isActive ? 'scale-x-100' : 'scale-x-0'
                     }`}
                     aria-hidden="true"
@@ -62,64 +57,59 @@ export function Navbar() {
           ))}
         </nav>
 
-        {/* Zone 3: 1 primary action + mobile menu button */}
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-2">
           <Link
-            to={isAdmin ? '/admin' : '/login'}
-            className={`hidden sm:inline-flex items-center justify-center rounded-full border px-5 py-2 text-sm font-semibold whitespace-nowrap shrink-0 transition-all duration-150 ${
-              ['/admin', '/login', '/signup'].includes(location.pathname)
-                ? 'border-[#1F4E46] bg-[#1F4E46] text-[#FFFFFF]'
-                : 'border-[#D9D0BF] bg-[#F2ECE1] text-[#1B1A17] hover:border-[#1F4E46] hover:bg-[#E8DFD0]'
-            }`}
+            to="/report"
+            className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-[#1F4E46] px-5 py-2.5 text-[15px] font-semibold text-[#FFFFFF] whitespace-nowrap transition-colors hover:bg-[#163A34]"
           >
-            {isAdmin ? 'Admin Panel' : 'Admin Login'}
+            <span>Report Anonymously</span>
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Link>
 
           <button
             type="button"
             onClick={() => setMobileOpen((open) => !open)}
-            className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-[#E2DACB] bg-[#F2ECE1] text-[#1B1A17] lg:hidden hover:border-[#1F4E46] transition-colors"
+            className="inline-flex h-11 w-11 items-center justify-center rounded-lg border border-[#E2DACB] bg-[#F2ECE1] text-[#1B1A17] md:hidden"
             aria-expanded={mobileOpen}
-            aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            aria-controls="mobile-nav"
+            aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
           >
             {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
         </div>
       </div>
 
-      {/* Mobile Navigation Drawer */}
       {mobileOpen && (
         <nav
-          className="border-t border-[#E2DACB] bg-[#FBF9F5] px-4 py-4 lg:hidden"
-          aria-label="Mobile Navigation"
+          id="mobile-nav"
+          className="border-t border-[#E2DACB] bg-[#FBF9F5] px-4 py-4 md:hidden"
+          aria-label="Mobile"
         >
-          <div className="flex flex-col gap-1.5">
-            {NAV_ITEMS.map((item) => (
+          <div className="flex flex-col gap-1">
+            {navItems.map((item) => (
               <NavLink
                 key={item.to}
                 to={item.to}
-                end={item.to === '/'}
                 onClick={() => setMobileOpen(false)}
                 className={({ isActive }) =>
-                  `rounded-lg px-3.5 py-2.5 text-sm font-medium transition-colors ${
+                  `rounded-lg px-3.5 py-3 text-base font-medium ${
                     isActive
                       ? 'bg-[#F2ECE1] text-[#1F4E46] font-semibold'
-                      : 'text-[#5C584F] hover:bg-[#F2ECE1]/60 hover:text-[#1B1A17]'
+                      : 'text-[#1B1A17] hover:bg-[#F2ECE1]/60'
                   }`
                 }
               >
                 {item.label}
               </NavLink>
             ))}
-            <div className="mt-2 pt-2 border-t border-[#E2DACB]">
-              <Link
-                to={isAdmin ? '/admin' : '/login'}
-                onClick={() => setMobileOpen(false)}
-                className="flex w-full items-center justify-center rounded-full border border-[#1F4E46] bg-[#1F4E46] px-5 py-2.5 text-sm font-semibold text-[#FFFFFF] hover:bg-[#163A34] transition-colors"
-              >
-                {isAdmin ? 'Admin Panel' : 'Admin Login'}
-              </Link>
-            </div>
+            <Link
+              to="/report"
+              onClick={() => setMobileOpen(false)}
+              className="mt-3 flex items-center justify-center gap-1.5 rounded-full bg-[#1F4E46] px-5 py-3 text-base font-semibold text-[#FFFFFF] hover:bg-[#163A34]"
+            >
+              <span>Report Anonymously</span>
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </Link>
           </div>
         </nav>
       )}

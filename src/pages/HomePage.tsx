@@ -2,246 +2,155 @@ import { Link } from 'react-router-dom';
 import {
   ArrowRight,
   BarChart3,
+  EyeOff,
+  FileText,
   Heart,
+  Lock,
   ShieldCheck,
-  Users,
+  UserCheck,
 } from 'lucide-react';
-import {
-  Area,
-  AreaChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-} from 'recharts';
-import { AreaActivityMap } from '../components/AreaActivityMap';
 import { HeroBackdrop } from '../components/HeroBackdrop';
-import { useSafeTrace } from '../context/SafeTraceContext';
 
-const FEATURE_CARDS = [
+const STEPS = [
   {
-    title: 'Anonymous Reporting',
-    description: 'Report safely without revealing your identity.',
-    icon: ShieldCheck,
-    to: '/report',
+    icon: FileText,
+    title: 'Describe what you saw',
+    text: 'Pick a category, a general area and a date. No account, name or phone number needed.',
   },
   {
-    title: 'AI-Powered Insights',
-    description: 'View area trends and detect patterns.',
-    icon: BarChart3,
-    to: '/analytics',
+    icon: EyeOff,
+    title: 'Personal details are removed',
+    text: 'Phone numbers, names and addresses are hidden automatically. Photo location data is deleted.',
   },
   {
-    title: 'Recovery Support',
-    description: 'Find help for addiction and mental health.',
-    icon: Heart,
-    to: '/recovery',
-  },
-  {
-    title: 'Stronger Community',
-    description: 'Together we can build a safer society.',
-    icon: Users,
-    to: '/about',
+    icon: UserCheck,
+    title: 'A moderator reviews it',
+    text: 'Trained moderators check every report. Only area-level trends are ever made public.',
   },
 ];
 
-export function HomePage() {
-  const { overviewStats, monthlyTrendData } = useSafeTrace();
+const PROMISES = [
+  { icon: Lock, text: 'No login, email or IP address stored with your report' },
+  { icon: ShieldCheck, text: 'Reports and photos are encrypted' },
+  { icon: EyeOff, text: 'Individuals are never named or shown publicly' },
+];
 
+export function HomePage() {
   return (
-    <div className="mx-auto max-w-[1360px] px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
-      {/* Hero Split Section */}
-      <section className="grid grid-cols-1 items-stretch gap-8 lg:grid-cols-12 lg:gap-10">
-        <div className="flex flex-col justify-center lg:col-span-6 lg:py-6">
-          <h1 className="font-serif text-4xl font-bold leading-[1.08] tracking-tight text-[#1B1A17] text-balance sm:text-5xl xl:text-[3.6rem]">
-            Together for a{' '}
-            <span className="text-[#1F4E46]">Drug-Free Community.</span>
+    <div className="mx-auto max-w-[1200px] px-4 sm:px-6 lg:px-8">
+      {/* Hero */}
+      <section className="grid grid-cols-1 items-center gap-10 py-12 lg:grid-cols-2 lg:py-16">
+        <div>
+          <p className="text-sm font-semibold uppercase tracking-wide text-[#1F4E46]">
+            Alert · Support · Prevent
+          </p>
+          <h1 className="mt-3 text-4xl font-bold leading-tight tracking-tight text-[#1B1A17] text-balance sm:text-5xl">
+            Report drug activity in your area.{' '}
+            <span className="text-[#1F4E46]">Safely and anonymously.</span>
           </h1>
-          <p className="mt-4 max-w-lg text-base leading-relaxed text-[#5C584F] sm:text-lg">
-            Report suspicious drug activities, access support, and help build a safer,
-            healthier society.
+          <p className="mt-5 max-w-xl text-lg leading-relaxed text-[#5C584F]">
+            SafeTrace helps you share what you've noticed without revealing who you are, and
+            connects people who are struggling with recovery support.
           </p>
 
-          <div className="mt-7 flex flex-wrap items-center gap-4">
+          <div className="mt-8 flex flex-wrap items-center gap-3">
             <Link
               to="/report"
-              className="inline-flex items-center justify-center gap-2 rounded-full bg-[#1F4E46] px-7 py-3.5 text-sm font-semibold text-[#FFFFFF] shadow-sm transition-all duration-150 hover:bg-[#163A34] hover:-translate-y-0.5 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-2 rounded-full bg-[#1F4E46] px-7 py-3.5 text-base font-semibold text-[#FFFFFF] shadow-sm transition-colors hover:bg-[#163A34]"
             >
-              <span>Report Activity</span>
+              <span>Report Anonymously</span>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Link>
-
             <Link
-              to="/about"
-              className="inline-flex items-center justify-center rounded-full border border-[#D6CEBD] bg-[#F2ECE1] px-7 py-3.5 text-sm font-semibold text-[#1B1A17] transition-colors duration-150 hover:border-[#1F4E46] hover:bg-[#E8DFD0] whitespace-nowrap shrink-0"
+              to="/recovery"
+              className="inline-flex items-center gap-2 rounded-full border border-[#D6CEBD] bg-[#FFFFFF] px-7 py-3.5 text-base font-semibold text-[#1B1A17] transition-colors hover:border-[#1F4E46]"
             >
-              Learn More
+              <Heart className="h-4 w-4 text-[#1F4E46]" aria-hidden="true" />
+              <span>I Need Help</span>
             </Link>
           </div>
+
+          <p className="mt-4 text-sm text-[#5C584F]">Takes about 2 minutes. No sign-up.</p>
         </div>
 
-        <div className="lg:col-span-6">
+        <div className="hidden lg:block">
           <HeroBackdrop />
         </div>
       </section>
 
-      {/* Four Feature Cards */}
-      <section className="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4" aria-label="Core Platform Capabilities">
-        {FEATURE_CARDS.map((card) => {
-          const Icon = card.icon;
-          return (
-            <Link
-              key={card.title}
-              to={card.to}
-              className="group flex items-start gap-4 rounded-2xl border border-[#E2DACB] bg-[#FFFFFF] p-5 transition-all duration-150 hover:border-[#1F4E46]/60 hover:-translate-y-0.5"
-            >
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#F2ECE1] text-[#1F4E46] transition-transform duration-150 group-hover:scale-105 group-hover:bg-[#1F4E46] group-hover:text-[#FFFFFF]">
-                <Icon className="h-5 w-5 stroke-[2]" aria-hidden="true" />
-              </div>
-              <div className="min-w-0">
-                <h2 className="font-serif text-lg font-semibold text-[#1B1A17] group-hover:text-[#1F4E46] transition-colors">
-                  {card.title}
-                </h2>
-                <p className="mt-1 text-sm leading-snug text-[#5C584F]">
-                  {card.description}
-                </p>
-              </div>
-            </Link>
-          );
-        })}
+      {/* How it works */}
+      <section aria-labelledby="how-heading" className="border-t border-[#E2DACB] py-14">
+        <h2 id="how-heading" className="text-2xl font-bold text-[#1B1A17] sm:text-3xl">
+          How it works
+        </h2>
+        <ol className="mt-8 grid grid-cols-1 gap-5 md:grid-cols-3">
+          {STEPS.map((step, i) => {
+            const Icon = step.icon;
+            return (
+              <li key={step.title} className="rounded-2xl border border-[#E2DACB] bg-[#FFFFFF] p-6">
+                <div className="flex items-center gap-3">
+                  <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#F2ECE1] text-[#1F4E46]">
+                    <Icon className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <span className="text-sm font-semibold text-[#5C584F]">Step {i + 1}</span>
+                </div>
+                <h3 className="mt-4 text-lg font-semibold text-[#1B1A17]">{step.title}</h3>
+                <p className="mt-2 text-base leading-relaxed text-[#5C584F]">{step.text}</p>
+              </li>
+            );
+          })}
+        </ol>
       </section>
 
-      {/* Community Overview, Aggregated Activity Map, and Recovery Support Promo */}
-      <section className="mt-6 grid grid-cols-1 gap-5 lg:grid-cols-12" aria-label="Community Overview and Support">
-        {/* Community Overview + Monthly Trend Chart */}
-        <div className="flex flex-col justify-between rounded-2xl border border-[#E2DACB] bg-[#FFFFFF] p-6 lg:col-span-4">
-          <div>
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <h2 className="font-serif text-xl font-semibold text-[#1B1A17]">
-                  Community Overview
-                </h2>
-                <div className="mt-1.5 h-0.5 w-8 rounded-full bg-[#1F4E46]" aria-hidden="true" />
-              </div>
-              <Link
-                to="/analytics"
-                className="text-xs font-semibold text-[#1F4E46] hover:underline whitespace-nowrap shrink-0"
-              >
-                Dashboard
-              </Link>
-            </div>
-
-            <div className="mt-5 grid grid-cols-3 divide-x divide-[#E5DFD3] text-center">
-              <div className="px-2">
-                <p className="font-serif text-2xl font-bold text-[#1B1A17] tabular-nums sm:text-3xl">
-                  {overviewStats.totalReports.toLocaleString()}
-                </p>
-                <p className="mt-1 text-xs text-[#5C584F]">Total Reports</p>
-              </div>
-              <div className="px-2">
-                <p className="font-serif text-2xl font-bold text-[#1B1A17] tabular-nums sm:text-3xl">
-                  {overviewStats.analyzedCount.toLocaleString()}
-                </p>
-                <p className="mt-1 text-xs text-[#5C584F]">Analyzed</p>
-              </div>
-              <div className="px-2">
-                <p className="font-serif text-2xl font-bold text-[#1B1A17] tabular-nums sm:text-3xl">
-                  {overviewStats.processedRate}%
-                </p>
-                <p className="mt-1 text-xs text-[#5C584F]">Processed</p>
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-6 h-36 w-full" aria-label="Six-month reporting trend chart">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={monthlyTrendData} margin={{ top: 8, right: 8, left: 8, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="homeTrendFillLight" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#1F4E46" stopOpacity={0.22} />
-                    <stop offset="95%" stopColor="#1F4E46" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <XAxis
-                  dataKey="month"
-                  axisLine={false}
-                  tickLine={false}
-                  tick={{ fill: '#5C584F', fontSize: 12 }}
-                />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: '#FFFFFF',
-                    borderColor: '#E2DACB',
-                    borderRadius: '10px',
-                    color: '#1B1A17',
-                    fontSize: '12px',
-                  }}
-                />
-                <Area
-                  type="monotone"
-                  dataKey="reports"
-                  name="Reports"
-                  stroke="#1F4E46"
-                  strokeWidth={2.5}
-                  fillOpacity={1}
-                  fill="url(#homeTrendFillLight)"
-                  dot={{ r: 3.5, fill: '#1F4E46', strokeWidth: 0 }}
-                  activeDot={{ r: 5, fill: '#FFFFFF', stroke: '#1F4E46', strokeWidth: 2 }}
-                />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
+      {/* Privacy promise + next steps */}
+      <section className="grid grid-cols-1 gap-5 pb-16 lg:grid-cols-2">
+        <div className="rounded-2xl border border-[#E2DACB] bg-[#FFFFFF] p-7">
+          <h2 className="text-xl font-bold text-[#1B1A17]">Your privacy comes first</h2>
+          <ul className="mt-5 space-y-3.5">
+            {PROMISES.map(({ icon: Icon, text }) => (
+              <li key={text} className="flex items-start gap-3 text-base text-[#1B1A17]">
+                <Icon className="mt-0.5 h-5 w-5 shrink-0 text-[#1F4E46]" aria-hidden="true" />
+                <span>{text}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-5 text-sm leading-relaxed text-[#5C584F]">
+            Reports are observations, not accusations. SafeTrace never decides guilt.
+          </p>
         </div>
 
-        {/* Aggregated Community Activity Map */}
-        <div className="flex flex-col justify-between rounded-2xl border border-[#E2DACB] bg-[#FFFFFF] p-6 lg:col-span-4">
-          <div className="mb-2">
-            <h2 className="font-serif text-xl font-semibold text-[#1B1A17]">
-              Hotspot Areas
-            </h2>
-            <div className="mt-1.5 h-0.5 w-8 rounded-full bg-[#1F4E46]" aria-hidden="true" />
-          </div>
-
-          <AreaActivityMap compact />
-        </div>
-
-        {/* Recovery Support Promotional Card */}
-        <div className="relative flex flex-col justify-between overflow-hidden rounded-2xl border border-[#DDD2BE] bg-[#EDE5D5] p-6 text-[#1B1A17] lg:col-span-4">
-          <svg
-            viewBox="0 0 180 180"
-            className="pointer-events-none absolute -bottom-3 -right-3 h-44 w-44 opacity-20"
-            fill="none"
-            aria-hidden="true"
+        <div className="grid grid-cols-1 gap-5">
+          <Link
+            to="/recovery"
+            className="group flex items-start gap-4 rounded-2xl border border-[#DDD2BE] bg-[#EDE5D5] p-6 transition-colors hover:border-[#1F4E46]"
           >
-            <path
-              d="M95 170 C95 110 115 65 155 25"
-              stroke="#1F4E46"
-              strokeWidth="4"
-              strokeLinecap="round"
-            />
-            <path d="M108 130 C75 115 65 85 88 72 C108 82 115 108 108 130 Z" fill="#1F4E46" />
-            <path d="M122 92 C148 92 168 72 158 50 C138 52 122 72 122 92 Z" fill="#1F4E46" />
-            <path d="M124 148 C154 148 172 128 164 106 C142 108 126 128 124 148 Z" fill="#1F4E46" />
-            <path d="M98 86 C72 72 64 44 84 32 C102 42 108 68 98 86 Z" fill="#1F4E46" />
-          </svg>
+            <Heart className="mt-1 h-6 w-6 shrink-0 text-[#1F4E46]" aria-hidden="true" />
+            <div>
+              <h2 className="text-xl font-bold text-[#1B1A17]">Looking for help?</h2>
+              <p className="mt-1.5 text-base text-[#4E4A41]">
+                Counselling, rehabilitation and family support. Ask confidentially.
+              </p>
+              <span className="mt-3 inline-flex items-center gap-1.5 text-base font-semibold text-[#1F4E46] group-hover:underline">
+                Find support <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </span>
+            </div>
+          </Link>
 
-          <div className="relative z-10 max-w-xs">
-            <h2 className="font-serif text-3xl font-bold tracking-tight text-[#1B1A17]">
-              Need Help?
-            </h2>
-            <p className="mt-2.5 text-sm font-medium leading-relaxed text-[#4E4A41] sm:text-base">
-              Access rehabilitation resources, counselling, and support services.
-            </p>
-          </div>
-
-          <div className="relative z-10 mt-8">
-            <Link
-              to="/recovery"
-              className="inline-flex items-center justify-center gap-2 rounded-full bg-[#1F4E46] px-6 py-3 text-sm font-semibold text-[#FFFFFF] transition-all duration-150 hover:bg-[#163A34] hover:-translate-y-0.5 whitespace-nowrap shrink-0"
-            >
-              <span>Find Support</span>
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </Link>
-          </div>
+          <Link
+            to="/analytics"
+            className="group flex items-start gap-4 rounded-2xl border border-[#E2DACB] bg-[#FFFFFF] p-6 transition-colors hover:border-[#1F4E46]"
+          >
+            <BarChart3 className="mt-1 h-6 w-6 shrink-0 text-[#1F4E46]" aria-hidden="true" />
+            <div>
+              <h2 className="text-xl font-bold text-[#1B1A17]">See community trends</h2>
+              <p className="mt-1.5 text-base text-[#5C584F]">
+                Area-level patterns that help plan outreach, lighting and youth programs.
+              </p>
+              <span className="mt-3 inline-flex items-center gap-1.5 text-base font-semibold text-[#1F4E46] group-hover:underline">
+                View trends <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </span>
+            </div>
+          </Link>
         </div>
       </section>
     </div>
