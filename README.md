@@ -7,7 +7,7 @@
 |---|---|
 | **Hackathon** | GDG on Campus COMSATS Lahore · Problem to Product 2026 |
 | **Theme** | 01 · Smart Society & Civic Innovation (with 02 · Health & Human Wellbeing) |
-| **Live demo** | https://safetrace-d6on.netlify.app/ |
+| **Live demo** | https://safe-trace-lyart.vercel.app/ |
 | **Repository** | https://github.com/fadii1/SafeTrace |
 
 ---
@@ -102,8 +102,8 @@ SafeTrace gives citizens a safe way to report what they observed and get help, w
 | Supabase (PostgreSQL) | Optional persistent storage |
 | Recharts | Charts |
 | Lucide React | Icons |
-| Netlify | Hosting: static pages + serverless API (`netlify.toml`) |
-| serverless-http | Runs the Express app inside a Netlify Function |
+| Vercel | Hosting: static pages + serverless API function (`vercel.json`) |
+| esbuild | Bundles the Express API for the Vercel function |
 
 AI coding assistants were used during development, as the hackathon rules allow.
 
@@ -123,7 +123,7 @@ SafeTrace/
 │   ├── pages/               # Home, Report, Analytics, Recovery, About, Admin, 404
 │   ├── seo/                 # route metadata, head tags, JSON-LD, site URL
 │   ├── server/
-│   │   ├── app.ts           # Express API (shared by server.ts and Netlify)
+│   │   ├── app.ts           # Express API (shared by server.ts and Vercel)
 │   │   ├── crypto.ts        # scrypt hashing, AES-256-GCM, signed tokens
 │   │   ├── evidence.ts      # JPEG validation + metadata stripping
 │   │   └── store.ts         # Supabase store with encrypted in-memory fallback
@@ -132,10 +132,10 @@ SafeTrace/
 │   ├── App.tsx              # routes
 │   ├── entry-server.tsx     # build-time renderer
 │   └── main.tsx             # browser entry
-├── netlify/functions/api.ts # API as a Netlify Function
-├── supabase/schema.sql      # database tables
+├── api/index.mjs            # API as a Vercel Function (bundle built by npm run build)
+├── supabase/schema.sql      # database tables + permissions
 ├── server.ts                # local/Render server (API + pages)
-├── netlify.toml             # Netlify build, redirects, headers
+├── vercel.json              # Vercel build, rewrites, redirects, headers
 ├── render.yaml              # one-click Render deployment
 └── .env.example             # environment variable template
 ```
@@ -179,38 +179,44 @@ All are optional for local use. See `.env.example`.
 | `GOOGLE_SITE_VERIFICATION` | Search Console verification token |
 | `TRUST_PROXY` | `true` behind Render/Railway/Nginx |
 
-### Supabase (optional)
+### Supabase
+
+Required for the deployed site, optional locally.
 
 1. Create a Supabase project.
-2. Run `supabase/schema.sql` in the SQL Editor.
-3. Set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in `.env` (never in the frontend).
+2. Open **SQL Editor → New query**, paste the full contents of `supabase/schema.sql`, and click **Run**. This creates the 5 tables and grants access to the server's `service_role` only. Browser keys (`anon`, `publishable`) get no access.
+3. From **Project Settings**, copy the **Project URL** and the **secret** key (`sb_secret_...` or the legacy `service_role` key). Set them as `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`. Never use them in frontend code.
+
+If the server reports `permission denied for table ...`, step 2 was not run completely. Run `schema.sql` again; it is safe to re-run.
 
 ---
 
 ## Deployment
 
-### Netlify (primary)
+### Vercel (primary)
 
-The prerendered pages in `dist/` are served as static files. The Express API runs as a Netlify Function (`netlify/functions/api.ts`), and `netlify.toml` routes `/api/*` to it.
+The prerendered pages in `dist/` are served as static files. The Express API runs as one Vercel Function (`api/index.mjs`), and `vercel.json` rewrites `/api/*` to it. `npm run build` bundles the API into `api/_app.mjs` with esbuild.
 
-1. On [Netlify](https://app.netlify.com), choose **Add new site → Import an existing project → GitHub** and select this repository. Build settings are read from `netlify.toml`.
-2. In **Site configuration → Environment variables**, add:
+1. On [Vercel](https://vercel.com/new), import this GitHub repository. Leave **Framework Preset = Other**. Build settings come from `vercel.json`.
+2. In **Settings → Environment Variables**, add these for **Production** (and Preview if you use it):
 
    | Key | Value |
    |---|---|
+   | `SUPABASE_URL` | Your Supabase project URL |
+   | `SUPABASE_SERVICE_ROLE_KEY` | Your Supabase secret key |
    | `AUTH_TOKEN_SECRET` | 64 random hex characters |
-   | `ENCRYPTION_KEY` | 64 random hex characters |
+   | `ENCRYPTION_KEY` | 64 random hex characters (never change it after data exists) |
    | `DEMO_ADMIN_EMAIL` | `judge@safetrace.demo` |
    | `DEMO_ADMIN_PASSWORD` | `SafeTrace2026!` |
-   | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Strongly recommended (see below) |
 
    Generate a secret with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`.
-3. Click **Deploy**, then copy the site URL into the **Live demo** row at the top of this README.
-4. Optional: add the site to [Google Search Console](https://search.google.com/search-console), set `GOOGLE_SITE_VERIFICATION`, redeploy, and submit `/sitemap.xml`.
+3. Go to **Deployments**, open the latest deployment, and choose **Redeploy**. Environment variables only apply to new deployments.
+4. Check `https://<your-site>/api/auth/status`. It should show `"storageProvider":"supabase"`, `"hasAdmin":true`, and every `config` value `true`.
+5. Optional: add the site to [Google Search Console](https://search.google.com/search-console), set `GOOGLE_SITE_VERIFICATION`, redeploy, and submit `/sitemap.xml`.
 
-**Use Supabase on Netlify.** Serverless functions don't keep memory between cold starts, and different instances don't share it. Without Supabase, a submitted report can disappear or fail to show up in the moderator queue. The secrets above must also be fixed values, or sessions break between instances.
+Supabase is required on Vercel. Serverless instances don't share memory, so without a database a submitted report would not reach the moderator queue.
 
-Evidence photos are limited to 1 MB each after compression, because Netlify caps function requests at 6 MB.
+Evidence photos are limited to 1 MB each after compression, because Vercel caps function request bodies at 4.5 MB.
 
 ### Render (alternative)
 
