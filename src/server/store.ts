@@ -55,39 +55,52 @@ interface EncryptedSupportRecord {
   submittedAt: string;
 }
 
-let supabaseDisabledReason: string | null = null;
+export class StorageError extends Error {}
 
+let cachedClient: { url: string; key: string; client: SupabaseClient } | null = null;
+
+/**
+ * Returns a Supabase client when SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are set,
+ * otherwise null (local demo mode with the encrypted in-memory store).
+ */
 function getSupabaseClient(): SupabaseClient | null {
-  if (supabaseDisabledReason) return null;
-
   const url = process.env.SUPABASE_URL?.trim();
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
   if (!url || !key) return null;
 
-  try {
-    const parsed = new URL(url);
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-      throw new Error('Invalid Supabase URL protocol');
-    }
-    return createClient(url, key, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
-  } catch (err) {
-    markSupabaseUnavailable(err);
-    return null;
+  if (cachedClient && cachedClient.url === url && cachedClient.key === key) {
+    return cachedClient.client;
   }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new StorageError('SUPABASE_URL is not a valid URL.');
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    throw new StorageError('SUPABASE_URL must start with https://');
+  }
+  const client = createClient(url, key, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  cachedClient = { url, key, client };
+  return client;
 }
 
-function markSupabaseUnavailable(err: unknown) {
-  if (supabaseDisabledReason) return;
+/**
+ * Called when a Supabase request fails. When Supabase is configured we never fall back to
+ * memory: on serverless hosts every instance has its own memory, so a silent fallback makes
+ * reports "disappear" between the reporter and the moderator. Fail loudly instead.
+ */
+function markSupabaseUnavailable(err: unknown): never {
+  if (err instanceof StorageError) throw err;
   const message =
     err && typeof err === 'object' && 'message' in err
       ? String((err as { message: unknown }).message)
       : String(err);
-  supabaseDisabledReason = message || 'Supabase unavailable';
-  console.warn(
-    `[SafeTrace] Falling back to encrypted in-memory store (${supabaseDisabledReason}). Run supabase/schema.sql in Supabase to enable external persistence.`
-  );
+  console.error(`[SafeTrace] Supabase request failed: ${message}`);
+  throw new StorageError(`Database error: ${message || 'Supabase unavailable'}`);
 }
 
 // In-memory encrypted fallback store when Supabase is not configured or schema is not initialized
@@ -129,9 +142,7 @@ const memoryEvidence: EncryptedEvidenceRecord[] = [];
 
 export function isSupabaseConfigured(): boolean {
   return Boolean(
-    !supabaseDisabledReason &&
-      process.env.SUPABASE_URL?.trim() &&
-      process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
+    process.env.SUPABASE_URL?.trim() && process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
   );
 }
 

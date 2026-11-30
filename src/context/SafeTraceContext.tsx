@@ -243,12 +243,25 @@ export function SafeTraceProvider({ children }: { children: React.ReactNode }) {
   }, [refreshAuthStatus, fetchAnalytics]);
 
   useEffect(() => {
-    if (currentUser?.role === 'admin') {
-      fetchAdminQueue();
-    } else {
+    if (currentUser?.role !== 'admin') {
       setAdminReports([]);
       setReviewHistory([]);
+      return;
     }
+    fetchAdminQueue();
+    // New citizen reports arrive from other devices, so refresh the queue periodically
+    // and whenever the moderator returns to the tab.
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') fetchAdminQueue();
+    }, 20_000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') fetchAdminQueue();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [currentUser, fetchAdminQueue]);
 
   const signUp = async (input: {

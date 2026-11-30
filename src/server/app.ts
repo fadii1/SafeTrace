@@ -27,6 +27,7 @@ import {
   listReviewHistory,
   listSanitizedReportsForPublicAnalytics,
   updateReportDecision,
+  StorageError,
 } from './store.ts';
 import {
   type CommunityReport,
@@ -295,10 +296,27 @@ export async function createApp() {
   app.get('/api/auth/status', async (_req, res) => {
     try {
       const status = await getAuthSystemStatus();
-      res.json({ ...status, adminInviteEnabled: Boolean(adminInviteCode) });
+      // Which settings this server can see (true/false only, never the values).
+      const has = (name: string) => Boolean(process.env[name]?.trim());
+      res.json({
+        ...status,
+        adminInviteEnabled: Boolean(adminInviteCode),
+        config: {
+          supabaseUrl: has('SUPABASE_URL'),
+          supabaseKey: has('SUPABASE_SERVICE_ROLE_KEY'),
+          demoAdmin: has('DEMO_ADMIN_EMAIL') && has('DEMO_ADMIN_PASSWORD'),
+          authSecret: has('AUTH_TOKEN_SECRET'),
+          encryptionKey: has('ENCRYPTION_KEY'),
+        },
+      });
     } catch (err) {
       console.error('[SafeTrace] /api/auth/status error:', err);
-      res.status(500).json({ error: 'Unable to check authentication status.' });
+      res.status(500).json({
+        error: 'Unable to check authentication status.',
+        // Shows e.g. "relation safetrace_users does not exist" or "Invalid API key" so setup
+        // problems can be diagnosed from the browser. Contains no secrets.
+        storageError: err instanceof StorageError ? err.message : undefined,
+      });
     }
   });
 
