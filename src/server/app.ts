@@ -105,9 +105,10 @@ function clearSessionCookie(req: Request, res: Response) {
 function createRateLimiter(maxAttempts: number, windowMs: number) {
   const hits = new Map<string, { count: number; resetAt: number }>();
   return (req: Request, res: Response, next: NextFunction) => {
-    // Netlify passes the real client IP in this header; elsewhere use Express's req.ip.
-    const nfIp = req.headers['x-nf-client-connection-ip'];
-    const key = (typeof nfIp === 'string' && nfIp) || req.ip || 'unknown';
+    // Vercel passes the real client IP in this header; elsewhere use Express's req.ip.
+    const vercelIp = req.headers['x-real-ip'];
+    const key =
+      (process.env.VERCEL && typeof vercelIp === 'string' && vercelIp) || req.ip || 'unknown';
     const now = Date.now();
     const entry = hits.get(key);
     if (!entry || entry.resetAt <= now) {

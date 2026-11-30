@@ -1,0 +1,31 @@
+{
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "cleanUrls": true,
+  "trailingSlash": false,
+  "functions": {
+    "api/index.mjs": { "maxDuration": 30 }
+  },
+  "rewrites": [{ "source": "/api/:path*", "destination": "/api" }],
+  "redirects": [
+    { "source": "/home", "destination": "/", "permanent": true },
+    { "source": "/report-activity", "destination": "/report", "permanent": true },
+    { "source": "/dashboard", "destination": "/analytics", "permanent": true },
+    { "source": "/support", "destination": "/recovery", "permanent": true },
+    { "source": "/admin/login", "destination": "/login", "permanent": true },
+    { "source": "/register", "destination": "/signup", "permanent": true }
+  ],
+  "headers": [
+    {
+      "source": "/assets/(.*)",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+    },
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }
+      ]
+    }
+  ]
+}

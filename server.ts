@@ -1,6 +1,6 @@
 // Long-running Node server for local development (`npm run dev`) and hosts like Render.
-// The API itself lives in src/server/app.ts so it can also run as a Netlify Function
-// (see netlify/functions/api.ts).
+// The API itself lives in src/server/app.ts so it can also run as a Vercel Function
+// (see api/index.mjs).
 import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';

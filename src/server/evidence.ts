@@ -4,7 +4,8 @@
 // every metadata segment (APP1–APP15, comments) again before encrypting.
 
 export const MAX_EVIDENCE_FILES = 3;
-// 1 MB per photo after re-encoding. 3 photos stay under Netlify's 6 MB function request limit.
+// 1 MB per photo after re-encoding. 3 photos (~4.1 MB as base64 JSON) stay under
+// Vercel's 4.5 MB function request body limit.
 export const MAX_EVIDENCE_BYTES = 1024 * 1024;
 const MAX_BASE64_LENGTH = Math.ceil(MAX_EVIDENCE_BYTES / 3) * 4 + 4;
 

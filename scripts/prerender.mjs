@@ -41,9 +41,10 @@ for (const meta of [...ROUTES, NOT_FOUND_META]) {
   console.log(`[prerender] ${meta.path.padEnd(11)} -> dist/${file} (${appHtml.length} chars)`);
 }
 
-// Static crawler files for static hosts (Netlify). The Node server also serves dynamic versions.
+// Static crawler files for static hosts (Vercel). The Node server also serves dynamic versions.
 const indexable = ROUTES.filter((r) => r.indexable);
-const isNetlifyPreview = process.env.NETLIFY === 'true' && process.env.CONTEXT !== 'production';
+// Vercel preview deployments must not be indexed.
+const isPreview = Boolean(process.env.VERCEL_ENV) && process.env.VERCEL_ENV !== 'production';
 if (siteUrl) {
   const lastmod = new Date().toISOString().slice(0, 10);
   const urls = indexable
@@ -62,7 +63,7 @@ if (siteUrl) {
 }
 fs.writeFileSync(
   path.join(distDir, 'robots.txt'),
-  !siteUrl || isNetlifyPreview
+  !siteUrl || isPreview
     ? 'User-agent: *\nDisallow: /\n'
     : [
         'User-agent: *',

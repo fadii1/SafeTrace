@@ -1,11 +1,17 @@
 /**
  * Resolves the canonical production origin (e.g. "https://safetrace.org") from
- * SITE_URL, then the host's automatic URL (Netlify `URL`, Render `RENDER_EXTERNAL_URL`),
- * then APP_URL. Returns '' when none is a valid http(s) URL.
+ * SITE_URL, then the host's automatic URL (Vercel `VERCEL_PROJECT_PRODUCTION_URL`,
+ * Render `RENDER_EXTERNAL_URL`), then APP_URL. Returns '' when none is a valid http(s) URL.
  */
 export function resolveSiteUrl(env: Record<string, string | undefined>): string {
-  const netlifyUrl = env.NETLIFY === 'true' ? env.URL : undefined;
-  for (const candidate of [env.SITE_URL, netlifyUrl, env.RENDER_EXTERNAL_URL, env.APP_URL]) {
+  const vercelHost = env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
+  const vercelUrl = vercelHost ? `https://${vercelHost}` : undefined;
+  for (const candidate of [
+    env.SITE_URL,
+    vercelUrl,
+    env.RENDER_EXTERNAL_URL,
+    env.APP_URL,
+  ]) {
     const value = candidate?.trim();
     if (!value) continue;
     try {
