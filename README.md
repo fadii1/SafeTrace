@@ -19,7 +19,7 @@
 | Moderator (admin) | `judge@safetrace.demo` | `SafeTrace2026!` |
 
 - Reporting needs **no login**. Open **Report Activity** and submit.
-- To review reports, click **Admin Login** in the top bar (or go to `/login`) and sign in with the account above.
+- To review reports, open **`/login`** (for example `https://<your-site>/login`) and sign in with the account above. The public site has no login button on purpose: citizens never need an account, so the moderator entry point is kept off the main navigation. After signing in, an **Admin Panel** link appears in the top bar.
 - You can also create your own moderator account at `/signup`.
 
 This is a public demo account. It only exists on the demo deployment and has no access to real data.
